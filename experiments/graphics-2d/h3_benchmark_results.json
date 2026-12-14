@@ -1,0 +1,53 @@
+{
+  "scales": [
+    {
+      "scale": 100,
+      "canvas_hit_median_ms": 0.0274,
+      "canvas_hit_p95_ms": 0.0388,
+      "canvas_marquee_ms": 1.737,
+      "canvas_selected_count": 25,
+      "canvas_multi_translate_ms": 0.464,
+      "svg_hit_median_ms": 1.124,
+      "svg_hit_p95_ms": 1.3823,
+      "svg_marquee_ms": 2.521,
+      "svg_selected_count": 25
+    },
+    {
+      "scale": 1000,
+      "canvas_hit_median_ms": 0.0132,
+      "canvas_hit_p95_ms": 0.0631,
+      "canvas_marquee_ms": 8.898,
+      "canvas_selected_count": 127,
+      "canvas_multi_translate_ms": 0.245,
+      "svg_hit_median_ms": 3.6996,
+      "svg_hit_p95_ms": 4.3198,
+      "svg_marquee_ms": 17.921,
+      "svg_selected_count": 127
+    },
+    {
+      "scale": 10000,
+      "canvas_hit_median_ms": 0.0477,
+      "canvas_hit_p95_ms": 0.1159,
+      "canvas_marquee_ms": 83.997,
+      "canvas_selected_count": 1233,
+      "canvas_multi_translate_ms": 3.045,
+      "svg_hit_median_ms": 21.0544,
+      "svg_hit_p95_ms": 22.2767,
+      "svg_marquee_ms": 196.258,
+      "svg_selected_count": 1233
+    }
+  ],
+  "history": {
+    "history_entries": 200,
+    "scene_objects": 1000,
+    "history_memory_kb": 302.55,
+    "bytes_per_entry": 1549.0,
+    "undo_200_ms": 2.707
+  },
+  "browser_animation": {
+    "elapsed_ms": 504.96,
+    "final_svg_x": 180,
+    "worker_msgs_during_anim": 7,
+    "raf_median_frame_ms": 16.7
+  }
+}

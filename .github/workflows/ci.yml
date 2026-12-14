@@ -1,0 +1,219 @@
+name: PyFront CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-core-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.11", "3.14"]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Python + locked dev dependencies
+        run: uv sync --locked
+
+      - name: Run Ruff lint checks
+        run: uv run ruff check packages tests examples
+
+      - name: Run Pyright static type checks
+        run: uv run pyright
+
+      - name: Run non-browser Python & security tests
+        run: >-
+          uv run pytest -v
+          --ignore=tests/e2e
+          --ignore=tests/e2e_pyodide
+          --ignore=tests/packaging
+          --ignore=tests/phase_g3/test_cross_browser.py
+          --ignore=tests/phase_h/test_h1_cross_browser.py
+          --ignore=tests/phase_h/test_h2_cross_browser.py
+          -k "not browser_e2e and not _in_chromium and not online"
+
+  frontend-legacy-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: packages/frontend/package-lock.json
+
+      - name: Install frontend archive tooling
+        working-directory: packages/frontend
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        working-directory: packages/frontend
+        run: npm run typecheck
+
+      - name: Run Vitest unit tests
+        working-directory: packages/frontend
+        run: npm test
+
+      - name: Build archived legacy ESM bundle
+        working-directory: packages/frontend
+        run: npm run build
+
+  browser-e2e-chromium:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.14"]
+
+    runs-on: ${{ matrix.os }}
+    env:
+      PYFRONT_PYODIDE_DIR: ${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8
+      PYFRONT_THREE_DIR: ${{ github.workspace }}/.pyfront/runtime/three/0.187.0
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: packages/frontend/package-lock.json
+
+      - name: Build legacy ESM assets required by full regression tests
+        working-directory: packages/frontend
+        run: npm ci && npm run build
+
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Check JS bridge syntax
+        run: |
+          node --check packages/python/pyfront/browser_runtime/bridge/main.js
+          node --check packages/python/pyfront/browser_runtime/bridge/worker.js
+          node --check packages/python/pyfront/browser_runtime/bridge/canvas.js
+          node --check packages/python/pyfront/browser_runtime/bridge/svg.js
+          node --check packages/python/pyfront/browser_runtime/bridge/anim.js
+          node --check packages/python/pyfront/browser_runtime/bridge/graphics3d.js
+
+      - name: Cache self-hosted Pyodide 314.0.8 & Three.js 0.187.0 runtimes
+        id: runtime-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .pyfront/runtime/pyodide/314.0.8
+            .pyfront/runtime/three/0.187.0
+          key: pyfront-runtimes-314.0.8-three-0.187.0-${{ runner.os }}
+
+      - name: Fetch and verify runtime assets on cache miss
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          uv run pyfront runtime fetch --dest .pyfront/runtime/pyodide/314.0.8
+          uv run pyfront runtime fetch --three --dest .pyfront/runtime/three/0.187.0
+
+      - name: Verify runtime SHA-256 digests
+        run: |
+          uv run pyfront runtime verify --dir .pyfront/runtime/pyodide/314.0.8
+          uv run pyfront runtime verify --three --dir .pyfront/runtime/three/0.187.0
+
+      - name: Install Playwright Chromium browser
+        run: uv run playwright install --with-deps chromium || uv run playwright install chromium
+
+      - name: Run full offline pytest + Chromium E2E regression suite
+        run: uv run pytest -v
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-browser-diagnostics-${{ runner.os }}
+          path: |
+            .pytest_cache/
+            experiments/graphics-2d/*.json
+          if-no-files-found: ignore
+
+  packaging-wheel-and-sdist:
+    needs: [frontend-legacy-archive]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: packages/frontend/package-lock.json
+
+      - name: Build frontend ESM chunks before packaging
+        working-directory: packages/frontend
+        run: npm ci && npm run build
+
+      - name: Cache self-hosted runtimes & install Chromium for packaging E2E
+        run: |
+          uv sync --locked
+          uv run pyfront runtime fetch --dest .pyfront/runtime/pyodide/314.0.8
+          uv run pyfront runtime fetch --three --dest .pyfront/runtime/three/0.187.0
+          uv run playwright install --with-deps chromium || uv run playwright install chromium
+          uv build --wheel --sdist --out-dir dist
+          PYFRONT_PYODIDE_DIR="${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8" \
+          PYFRONT_THREE_DIR="${{ github.workspace }}/.pyfront/runtime/three/0.187.0" \
+          uv run pytest tests/packaging/test_wheel_and_sdist.py -v
+
+  online-package-check:
+    runs-on: ubuntu-latest
+    env:
+      PYFRONT_RUN_ONLINE_PACKAGE_TEST: "1"
+      PYFRONT_PYODIDE_DIR: ${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install deps and Chromium
+        run: |
+          uv sync --locked
+          uv run pyfront runtime fetch --dest .pyfront/runtime/pyodide/314.0.8
+          uv run playwright install --with-deps chromium || uv run playwright install chromium
+      - name: Execute live online Pyodide package fetch & offline reload test
+        run: uv run pytest -m online -v

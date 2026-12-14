@@ -1,0 +1,52 @@
+{
+  "python_instancing_scales": [
+    {
+      "instances": 1,
+      "construct_ms": 0.244,
+      "binary_pack_ms": 0.005,
+      "binary_kb": 0.06
+    },
+    {
+      "instances": 100,
+      "construct_ms": 3.029,
+      "binary_pack_ms": 0.006,
+      "binary_kb": 6.25
+    },
+    {
+      "instances": 1000,
+      "construct_ms": 27.472,
+      "binary_pack_ms": 0.013,
+      "binary_kb": 62.5
+    },
+    {
+      "instances": 10000,
+      "construct_ms": 283.05,
+      "binary_pack_ms": 0.077,
+      "binary_kb": 625.0
+    },
+    {
+      "instances": 50000,
+      "construct_ms": 1357.207,
+      "binary_pack_ms": 0.826,
+      "binary_kb": 3125.0
+    }
+  ],
+  "browser_instancing_and_animation": {
+    "instances_1000": {
+      "draw_calls": 2,
+      "geometries": 2,
+      "inst_count": 1000,
+      "has_color": true,
+      "renders_in_500ms": 27,
+      "post_ready_network_reqs": 0
+    },
+    "instances_10000": {
+      "draw_calls": 2,
+      "geometries": 2,
+      "inst_count": 10000,
+      "has_color": true,
+      "renders_in_500ms": 4,
+      "post_ready_network_reqs": 0
+    }
+  }
+}

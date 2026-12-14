@@ -1,0 +1,61 @@
+# PyFront `0.1.0a0` — Final Pre-Publication Git & CI Checklist (Curated Commit Candidate)
+
+**Target Remote:** `https://github.com/pyfront/pyfront.git`\
+**Local Git State:** Not initialized (`Test-Path .git == False`; `git status` -> `fatal: not a git repository`)\
+**Audit Policy Note:** Strict local-only checks were performed with **zero** network/API requests, commits, pushes, or git initialization.
+
+---
+
+## 1. Pre-Publication Audit Checklist
+
+| # | Requirement | Status | Evidence & Technical Verification | Next / Required Action |
+|---|---|---|---|---|
+| 1 | **`.gitignore` coverage & intentional sample exclusions** (`.venv/`, `.pyfront/`, `dist/`, `node_modules/`, `.env`, `!.env.example`, Playwright caches, temp files, curated exclusions) | **DONE** | Updated [.gitignore](../../.gitignore): globally ignores `node_modules/`, `.venv/`, `.pyfront/`, `dist/`, `packages/frontend/dist/`, `packages/python/pyfront/assets/`, `.playwright/`, `ms-playwright/`, `playwright-report/`, `test-results/`, `blob-report/`, `*.secret`, `*credentials*.json`, `*.p12`, `*.pfx`, `*.log`, `*.tmp`, `*.bak`, `.DS_Store`, `Thumbs.db`, `.env`, `.env.*` while preserving `!.env.example`. Explicitly excluded `deep-research-report (3).md`, `experiments/browser-python/transcrypt/__target__/`, `experiments/browser-python/transcrypt/.venv/`, and `AGENT_PROGRESS.md`. Verified `is_ignored(".env") == True`, `is_ignored(".env.local") == True`, and `is_ignored(".env.example") == False`. | Inspect `git status` after manual `git init` & before `git add .`. |
+| 2 | **Fresh-checkout CI rebuild of `packages/python/pyfront/assets/`** | **DONE** | Tested from an isolated temporary directory containing only the curated `287` commit files (no `assets/`, `node_modules/`, `.venv/`, or `.pyfront/`): `npm --prefix packages/frontend ci --offline && npm run build` regenerated `assets/.vite/manifest.json` + chunks, and `uv build --wheel --sdist --offline` built `.whl` + `.tar.gz` cleanly. Also verified [asgi.py](../../packages/python/pyfront/server/asgi.py#L62-L78) handles absent `assets/` gracefully in `python-core-matrix`. | None locally. |
+| 3 | **Secret, binary, local-path & large-file scan on curated candidates** | **DONE** | Scanned all `287` curated files (`2,360,637` B total): `0` private key blocks, `0` secret tokens, `0` binary blobs, `0` broken markdown links, and `0` local drive path (`D:\`/`C:\`) leaks across public docs. Largest legitimate files are `uv.lock` (`173,929` B), `graphics3d.js` (`88,097` B), `gfx_interaction.py` (`74,623` B), `package-lock.json` (`68,547` B), and `core.py` (`64,038` B). | Ready to stage as-is. |
+| 4 | **Root Apache 2.0 `LICENSE` & `THIRD_PARTY_NOTICES.md`** | **DONE** *(live URL check `NEEDS VERIFICATION`)* | Verified root [LICENSE](../../LICENSE) (`11,357` B, verbatim Apache 2.0 text matched against local `packaging-26.4` + `playwright-1.66.0` upstream files) and [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) (`6,353` B) are included in the curated commit and `.whl`/`.tar.gz`. Direct HTTPS fetch to `apache.org/licenses/LICENSE-2.0.txt` skipped under offline policy. | Optionally verify `LICENSE` against live upstream URL once networked. |
+| 5 | **GitHub Actions CI & Release workflows** ([ci.yml](../../.github/workflows/ci.yml), [release.yml](../../.github/workflows/release.yml)) | **DONE** *(remote run `NEEDS VERIFICATION`)* | Verified `uv sync --locked`, `npm ci && npm run build` prior to Chromium/packaging jobs, Playwright Chromium install, opt-in `online-package-check`, and manual `workflow_dispatch` PyPA Trusted Publishing (does not trigger on `push`). | Push to GitHub and verify first `ci.yml` pass. |
+| 6 | **`pip-audit` & `npm audit` vulnerability scan** | **BLOCKED** *(offline rule)* / Partial Offline | `pip-audit` is not installed locally and requires PyPI/OSV outbound API calls; `npm --prefix packages/frontend audit --offline --json` ran offline across `128` npm packages returning `0` cached vulnerabilities, while live online `npm audit` against `registry.npmjs.org` requires explicit network authorization. | Run `uvx pip-audit` and `npm --prefix packages/frontend audit` in an authorized networked terminal or CI before PyPI release. |
+| 7 | **Linux POSIX `uvloop` `0.24.0` license verification** | **NEEDS VERIFICATION** | `uvloop 0.24.0` is absent from Windows `.venv` and local WSL Python envs; local `uv` cache `.msgpack` only retains `Requires-Dist` strings without `License`. | On `ubuntu-latest` CI, inspect installed `.dist-info/METADATA` + `LICENSE*` for `uvloop` and update `THIRD_PARTY_NOTICES.md` if needed. |
+| 8 | **`online-package-check` CI test readiness** | **DONE** *(remote execution `BLOCKED` locally)* | `@pytest.mark.online` on `test_g3_6_live_online_package_fetch_verify_browser_and_offline_reload` collects cleanly, skips offline locally, and runs in `.github/workflows/ci.yml` (`PYFRONT_RUN_ONLINE_PACKAGE_TEST=1`). | Dispatch `online-package-check` in CI after push. |
+| 9 | **Target Git remote URL alignment** (`https://github.com/pyfront/pyfront.git`) | **DONE** *(remote reachability `NEEDS VERIFICATION`)* | Confirmed matching repo URLs (`https://github.com/pyfront/pyfront`) in [pyproject.toml](../../pyproject.toml), [README.md](../../README.md), and release docs; `.git` not initialized locally (`origin` unset). | Configure `origin` (`https://github.com/pyfront/pyfront.git`) during manual Git setup. |
+
+---
+
+## 2. Curated First-Commit File Inventory (`287` Files, `2,360,637` Bytes)
+
+1. **Top-level (`12` files):** `.editorconfig`, `.gitattributes`, `.gitignore`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `pyproject.toml`, `uv.lock`
+2. **`.github/` (`5` files):** `ISSUE_TEMPLATE/bug_report.yml`, `ISSUE_TEMPLATE/feature_request.yml`, `pull_request_template.md`, `workflows/ci.yml`, `workflows/release.yml`
+3. **`docs/` (`87` files):** `INDEX.md`, `protocol.md`, `roadmap.md`, `risk-register.md`, `research-validation.md`, `api/public-api-reference.md`, `deployment/website-and-seo-readiness.md`, `graphics/2d-and-3d-tutorials.md`, `guides/*` (`6`), `architecture/*` (`34`, including [development-status.md](../architecture/development-status.md) preserving verified milestone summaries cleanly), `decisions/ADR-0001`–`ADR-0013` (`13`), `research/*` (`15`), `release/*` (`14`)
+4. **`examples/` (`21` files):** All 12 example apps (`3d-*`, `canvas-drawing`, `graphics-playground`, `hello-world`, `hello-world-py/*`, `multipage-app/**`, `svg-*`, `vector-editor`)
+5. **`experiments/` (`40` files):** Reproducible Python-in-browser (`pyodide/`, `micropython/`, `transcrypt/app.py`, `transcrypt/index.html`, `benchmarks/`, `results/`, `shared-demo/`, `README.md` with Transcrypt build commands, `package*.json`) and `graphics-2d/` (`bench_*.py`, `*_results.json`, `*_benchmarks.json`, `*_profile.json`)
+6. **`packages/frontend/` (`18` files):** Archived legacy SolidJS/Vite source, tests, configs, `package.json`, `package-lock.json`
+7. **`packages/python/` (`75` files):** Full Python framework (`pyfront/**`, `py.typed`, `browser_runtime/bridge/*.js` + `styles.css`)
+8. **`tests/` (`29` files):** Full test suite (`e2e/`, `e2e_pyodide/`, `packaging/`, `phase_f/`, `phase_g/`, `phase_g3/`, `phase_h/`, `pyodide_runtime/`, `python/`)
+
+### Excluded Artifacts & Reasons
+
+- `deep-research-report (3).md` (`28,720` B): Unreviewed external raw download at repo root; architectural takeaways preserved in [research-validation.md](../research-validation.md).
+- `experiments/browser-python/transcrypt/__target__/` (`8` generated JS/map files): Build outputs; source (`app.py`, `index.html`) and Transcrypt reproducibility commands remain in [experiments/browser-python/README.md](../../experiments/browser-python/README.md).
+- `AGENT_PROGRESS.md`: Internal agent execution log; verified public technical milestones preserved in [development-status.md](../architecture/development-status.md).
+- `.venv/`, `.pyfront/`, `dist/`, `node_modules/`, `packages/frontend/dist/`, `packages/python/pyfront/assets/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`: Generated environments, caches, runtime downloads, and regenerated Vite/wheel artifacts.
+
+---
+
+## 3. Exact Safe Commands for Initial Git Setup & First Push (Do Not Auto-Run)
+
+```bash
+cd D:\PYFRONT
+git init -b main
+git status
+# Confirm none of .venv/, .pyfront/, dist/, node_modules/,
+# packages/python/pyfront/assets/, deep-research-report (3).md,
+# experiments/browser-python/transcrypt/__target__/, or AGENT_PROGRESS.md appear.
+
+git add .
+git status
+git commit -m "chore: initial PyFront 0.1.0a0 alpha release under Apache-2.0"
+git remote add origin https://github.com/pyfront/pyfront.git
+git remote -v
+git push -u origin main
+```

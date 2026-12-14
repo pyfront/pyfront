@@ -1,0 +1,55 @@
+:root,
+[data-pf-theme="light"] {
+  color-scheme: light;
+  --pf-bg: #f8fafc;
+  --pf-surface: #ffffff;
+  --pf-surface-elevated: #ffffff;
+  --pf-surface-subtle: #f1f5f9;
+  --pf-text: #0f172a;
+  --pf-text-muted: #475569;
+  --pf-border: #e2e8f0;
+  --pf-border-strong: #cbd5e1;
+  --pf-accent: #4f46e5;
+  --pf-accent-hover: #4338ca;
+  --pf-accent-contrast: #ffffff;
+  --pf-danger: #dc2626;
+  --pf-danger-hover: #b91c1c;
+  --pf-focus-ring: 0 0 0 3px rgba(79, 70, 229, 0.35);
+  --pf-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --pf-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+[data-pf-theme="dark"] {
+  color-scheme: dark;
+  --pf-bg: #0b1120;
+  --pf-surface: #111827;
+  --pf-surface-elevated: #1e293b;
+  --pf-surface-subtle: #1f2937;
+  --pf-text: #f8fafc;
+  --pf-text-muted: #94a3b8;
+  --pf-border: #1e293b;
+  --pf-border-strong: #334155;
+  --pf-accent: #6366f1;
+  --pf-accent-hover: #818cf8;
+  --pf-accent-contrast: #ffffff;
+  --pf-danger: #ef4444;
+  --pf-danger-hover: #dc2626;
+  --pf-focus-ring: 0 0 0 3px rgba(99, 102, 241, 0.45);
+  --pf-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --pf-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+:root {
+  --pf-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+  --pf-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --pf-radius-sm: 6px;
+  --pf-radius-md: 10px;
+  --pf-radius-lg: 14px;
+  --pf-space-none: 0px;
+  --pf-space-xs: 0.25rem;
+  --pf-space-sm: 0.5rem;
+  --pf-space-md: 1rem;
+  --pf-space-lg: 1.5rem;
+  --pf-space-xl: 2.25rem;
+}

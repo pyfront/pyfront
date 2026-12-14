@@ -1,0 +1,191 @@
+{
+  "python": {
+    "100": {
+      "svg": {
+        "construct_ms": 1.822,
+        "reactive_bind_ms": 2.215,
+        "serialize_ms": 0.829,
+        "payload_kb": 13.89,
+        "update_50_median_ms": 0.217,
+        "update_50_p95_ms": 0.239
+      },
+      "canvas": {
+        "construct_ms": 0.998,
+        "reactive_bind_ms": 1.584,
+        "serialize_ms": 1.031,
+        "payload_kb": 15.44,
+        "hit_test_median_ms": 0.149,
+        "hit_test_p95_ms": 0.216
+      }
+    },
+    "1000": {
+      "svg": {
+        "construct_ms": 15.769,
+        "reactive_bind_ms": 15.651,
+        "serialize_ms": 9.036,
+        "payload_kb": 139.51,
+        "update_50_median_ms": 0.213,
+        "update_50_p95_ms": 0.239
+      },
+      "canvas": {
+        "construct_ms": 8.698,
+        "reactive_bind_ms": 11.052,
+        "serialize_ms": 12.043,
+        "payload_kb": 153.59,
+        "hit_test_median_ms": 0.258,
+        "hit_test_p95_ms": 0.502
+      }
+    },
+    "10000": {
+      "svg": {
+        "construct_ms": 167.804,
+        "reactive_bind_ms": 152.06,
+        "serialize_ms": 157.553,
+        "payload_kb": 1413.42,
+        "update_50_median_ms": 0.221,
+        "update_50_p95_ms": 0.287
+      },
+      "canvas": {
+        "construct_ms": 148.384,
+        "reactive_bind_ms": 148.249,
+        "serialize_ms": 174.767,
+        "payload_kb": 1543.96,
+        "hit_test_median_ms": 0.215,
+        "hit_test_p95_ms": 0.732
+      }
+    },
+    "50000_canvas_bulk": {
+      "construct_ms": 46.79,
+      "reactive_bind_ms": 2.263,
+      "serialize_ms": 0.027,
+      "payload_kb": 1396.87,
+      "hit_test_median_ms": 0.002,
+      "hit_test_p95_ms": 0.005
+    }
+  },
+  "browser": {
+    "svg": {
+      "100": {
+        "wall_to_first_frame_ms": 5572.57,
+        "first_paint_perf_ms": 5617.0,
+        "update_e2e_median_ms": 99.93,
+        "update_e2e_p95_ms": 101.65,
+        "timings": {
+          "downloadModuleMs": 84.19999999552965,
+          "pyodideBootMs": 4493.60000000149,
+          "memfsWriteMs": 12.399999998509884,
+          "pyimportMs": 119.10000000149012,
+          "snapshotHit": false,
+          "appMountMs": 759.2999999970198,
+          "totalWorkerInitMs": 5468.5999999940395,
+          "totalMainToReadyMs": 5517.39999999851
+        },
+        "jsHeapMB": 9.54
+      },
+      "1000": {
+        "wall_to_first_frame_ms": 5431.22,
+        "first_paint_perf_ms": 5471.3,
+        "update_e2e_median_ms": 100.07,
+        "update_e2e_p95_ms": 101.02,
+        "timings": {
+          "downloadModuleMs": 23.299999997019768,
+          "pyodideBootMs": 4349.80000000447,
+          "memfsWriteMs": 10.799999997019768,
+          "pyimportMs": 125.20000000298023,
+          "snapshotHit": false,
+          "appMountMs": 827.8999999985099,
+          "totalWorkerInitMs": 5337,
+          "totalMainToReadyMs": 5385.60000000149
+        },
+        "jsHeapMB": 9.54
+      },
+      "10000": {
+        "wall_to_first_frame_ms": 6410.85,
+        "first_paint_perf_ms": 6451.6,
+        "update_e2e_median_ms": 99.98,
+        "update_e2e_p95_ms": 100.88,
+        "timings": {
+          "downloadModuleMs": 23.5,
+          "pyodideBootMs": 4586,
+          "memfsWriteMs": 11.899999998509884,
+          "pyimportMs": 126.20000000298023,
+          "snapshotHit": false,
+          "appMountMs": 1394,
+          "totalWorkerInitMs": 6141.60000000149,
+          "totalMainToReadyMs": 6204.20000000298
+        },
+        "jsHeapMB": 9.54
+      }
+    },
+    "canvas": {
+      "100": {
+        "wall_to_first_frame_ms": 4907.75,
+        "first_paint_perf_ms": 4967.4,
+        "update_e2e_median_ms": 100.03,
+        "update_e2e_p95_ms": 100.52,
+        "timings": {
+          "downloadModuleMs": 24,
+          "pyodideBootMs": 4311.89999999851,
+          "memfsWriteMs": 9.199999995529652,
+          "pyimportMs": 125.10000000149012,
+          "snapshotHit": false,
+          "appMountMs": 344.6000000014901,
+          "totalWorkerInitMs": 4814.79999999702,
+          "totalMainToReadyMs": 4862
+        },
+        "jsHeapMB": 9.54
+      },
+      "1000": {
+        "wall_to_first_frame_ms": 5120.2,
+        "first_paint_perf_ms": 5161.7,
+        "update_e2e_median_ms": 100.28,
+        "update_e2e_p95_ms": 133.66,
+        "timings": {
+          "downloadModuleMs": 22,
+          "pyodideBootMs": 4411.70000000298,
+          "memfsWriteMs": 12.5,
+          "pyimportMs": 126.69999999552965,
+          "snapshotHit": false,
+          "appMountMs": 407.1000000014901,
+          "totalWorkerInitMs": 4980,
+          "totalMainToReadyMs": 5029.39999999851
+        },
+        "jsHeapMB": 9.54
+      },
+      "10000": {
+        "wall_to_first_frame_ms": 5190.78,
+        "first_paint_perf_ms": 5251.0,
+        "update_e2e_median_ms": 99.93,
+        "update_e2e_p95_ms": 100.03,
+        "timings": {
+          "downloadModuleMs": 22.900000005960464,
+          "pyodideBootMs": 4553.39999999851,
+          "memfsWriteMs": 9.799999997019768,
+          "pyimportMs": 131.80000000447035,
+          "snapshotHit": false,
+          "appMountMs": 345.5,
+          "totalWorkerInitMs": 5063.4000000059605,
+          "totalMainToReadyMs": 5098
+        },
+        "jsHeapMB": 9.54
+      },
+      "50000_bulk": {
+        "wall_to_first_frame_ms": 5733.2,
+        "first_paint_perf_ms": 5809.6,
+        "update_e2e_median_ms": 100.01,
+        "update_e2e_p95_ms": 100.37,
+        "timings": {
+          "downloadModuleMs": 25.5,
+          "pyodideBootMs": 4873.19999999553,
+          "memfsWriteMs": 8.899999998509884,
+          "pyimportMs": 146.40000000596046,
+          "snapshotHit": false,
+          "appMountMs": 498.79999999701977,
+          "totalWorkerInitMs": 5552.79999999702,
+          "totalMainToReadyMs": 5599.79999999702
+        },
+        "jsHeapMB": 9.54
+      }
+    }
+  }
+}

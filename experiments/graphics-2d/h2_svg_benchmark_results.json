@@ -1,0 +1,58 @@
+{
+  "scales": {
+    "100": {
+      "elements": 100,
+      "mount_total_ms": 6386.92,
+      "surgical_100_update_ms": 74.98,
+      "domRectCount": 100,
+      "sameElementRef": true,
+      "jsHeapMB": 9.54,
+      "runtimeTimings": {
+        "downloadModuleMs": 85.5,
+        "pyodideBootMs": 5114.89999999851,
+        "memfsWriteMs": 11.699999999254942,
+        "pyimportMs": 142.5,
+        "snapshotHit": false,
+        "appMountMs": 869.8000000007451,
+        "totalWorkerInitMs": 6224.39999999851,
+        "totalMainToReadyMs": 6275.599999997765
+      }
+    },
+    "1000": {
+      "elements": 1000,
+      "mount_total_ms": 6749.48,
+      "surgical_100_update_ms": 69.19,
+      "domRectCount": 1000,
+      "sameElementRef": true,
+      "jsHeapMB": 9.54,
+      "runtimeTimings": {
+        "downloadModuleMs": 28.600000001490116,
+        "pyodideBootMs": 5476.199999999255,
+        "memfsWriteMs": 12.5,
+        "pyimportMs": 132.90000000223517,
+        "snapshotHit": false,
+        "appMountMs": 905.8999999985099,
+        "totalWorkerInitMs": 6556.10000000149,
+        "totalMainToReadyMs": 6619.89999999851
+      }
+    },
+    "10000": {
+      "elements": 10000,
+      "mount_total_ms": 7826.48,
+      "surgical_100_update_ms": 94.57,
+      "domRectCount": 10000,
+      "sameElementRef": true,
+      "jsHeapMB": 9.54,
+      "runtimeTimings": {
+        "downloadModuleMs": 25.599999997764826,
+        "pyodideBootMs": 5263.900000002235,
+        "memfsWriteMs": 9.399999998509884,
+        "pyimportMs": 177.69999999925494,
+        "snapshotHit": false,
+        "appMountMs": 1952,
+        "totalWorkerInitMs": 7428.599999997765,
+        "totalMainToReadyMs": 7479.5
+      }
+    }
+  }
+}

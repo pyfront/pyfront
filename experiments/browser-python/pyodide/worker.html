@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <title>Pyodide 314.0.8 Web Worker Prototype</title>
+    <link rel="stylesheet" href="/shared/styles.css">
+  </head>
+  <body>
+    <div id="app">
+      <div class="card">
+        <div class="row between">
+          <h1>PyFront Prototype: Pyodide 314.0.8 (Web Worker)</h1>
+          <button id="btn-theme" class="secondary">Toggle Theme</button>
+        </div>
+        <p id="counter-text">Loading Pyodide Worker...</p>
+        <p id="derived-text" class="muted"></p>
+        <div id="cond-badge" class="badge" style="display:none">Conditional unlocked: count &gt;= 3</div>
+        <div class="row">
+          <button id="btn-inc">Increment</button>
+          <button id="btn-dec">Decrement</button>
+          <button id="btn-reset">Reset</button>
+          <button id="btn-heavy">Heavy Compute</button>
+        </div>
+        <p id="heavy-text" class="muted"></p>
+        <input id="name-input" placeholder="Enter your name (min 3 chars)...">
+        <p id="preview-text" class="muted"></p>
+        <p id="error-text" class="error"></p>
+        <div class="row">
+          <button id="btn-server">Ask Backend Python</button>
+        </div>
+        <p id="server-msg"></p>
+      </div>
+    </div>
+    <script type="module">
+      const tStart = performance.now();
+      const worker = new Worker("/pyodide/src/worker.js", { type: "module" });
+      let pendingHeavyResolve = null;
+      let pendingWasmResolve = null;
+
+      worker.addEventListener("message", (ev) => {
+        const msg = ev.data;
+        if (msg.op === "wasm_bytes") {
+          pendingWasmResolve?.(msg.bytes);
+          pendingWasmResolve = null;
+        } else if (msg.op === "set_text") {
+          const el = document.getElementById(msg.id);
+          if (el) el.textContent = msg.value;
+        } else if (msg.op === "set_visible") {
+          const el = document.getElementById(msg.id);
+          if (el) el.style.display = msg.visible ? "inline-block" : "none";
+        } else if (msg.op === "set_theme") {
+          document.documentElement.setAttribute("data-theme", msg.theme);
+        } else if (msg.op === "storage_set") {
+          localStorage.setItem(msg.key, msg.value);
+        } else if (msg.op === "heavy_done") {
+          pendingHeavyResolve?.(msg.computeMs);
+          pendingHeavyResolve = null;
+        } else if (msg.op === "timings") {
+          window.__PROTO_TIMINGS__ = {
+            navToBootMs: msg.navToBootMs,
+            bootToRenderMs: msg.bootToRenderMs,
+            totalInitMs: performance.now() - tStart,
+          };
+        } else if (msg.op === "ready") {
+          window.__PROTO_INFO__ = msg.info;
+          window.__PROTO_READY__ = true;
+        }
+      });
+
+      worker.postMessage({
+        kind: "init_storage",
+        count: localStorage.getItem("pf_proto_count"),
+      });
+
+      document.getElementById("btn-inc").addEventListener("click", () => worker.postMessage({ kind: "inc" }));
+      document.getElementById("btn-dec").addEventListener("click", () => worker.postMessage({ kind: "dec" }));
+      document.getElementById("btn-reset").addEventListener("click", () => worker.postMessage({ kind: "reset" }));
+      document.getElementById("btn-theme").addEventListener("click", () => worker.postMessage({ kind: "toggle_theme" }));
+      document.getElementById("btn-server").addEventListener("click", () => worker.postMessage({ kind: "ask_server" }));
+      document.getElementById("name-input").addEventListener("input", (e) => {
+        worker.postMessage({ kind: "input", value: e.target.value });
+      });
+      document.getElementById("btn-heavy").addEventListener("click", () => worker.postMessage({ kind: "heavy" }));
+
+      window.__WAIT_HEAVY_DONE__ = () =>
+        new Promise((resolve) => {
+          pendingHeavyResolve = resolve;
+          document.getElementById("btn-heavy").click();
+        });
+      window.__GET_WASM_BYTES__ = () =>
+        new Promise((resolve) => {
+          pendingWasmResolve = resolve;
+          worker.postMessage({ __bench_wasm: true });
+        });
+    </script>
+  </body>
+</html>

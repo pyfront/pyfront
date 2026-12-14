@@ -1,0 +1,129 @@
+{
+  "python_material_scales": [
+    {
+      "mode": "shared",
+      "meshes": 1,
+      "construct_ms": 0.44,
+      "serialize_ms": 0.167,
+      "spec_kb": 1.55,
+      "py_material_update": {
+        "median_ms": 0.004,
+        "p95_ms": 0.011
+      }
+    },
+    {
+      "mode": "shared",
+      "meshes": 100,
+      "construct_ms": 4.169,
+      "serialize_ms": 3.48,
+      "spec_kb": 74.35,
+      "py_material_update": {
+        "median_ms": 0.004,
+        "p95_ms": 0.004
+      }
+    },
+    {
+      "mode": "shared",
+      "meshes": 1000,
+      "construct_ms": 37.913,
+      "serialize_ms": 37.816,
+      "spec_kb": 741.83,
+      "py_material_update": {
+        "median_ms": 0.002,
+        "p95_ms": 0.003
+      }
+    },
+    {
+      "mode": "shared",
+      "meshes": 10000,
+      "construct_ms": 306.184,
+      "serialize_ms": 338.71,
+      "spec_kb": 7421.45,
+      "py_material_update": {
+        "median_ms": 0.004,
+        "p95_ms": 0.006
+      }
+    },
+    {
+      "mode": "separate",
+      "meshes": 1,
+      "construct_ms": 0.329,
+      "serialize_ms": 10.709,
+      "spec_kb": 1.56,
+      "py_material_update": {
+        "median_ms": 0.004,
+        "p95_ms": 0.005
+      }
+    },
+    {
+      "mode": "separate",
+      "meshes": 100,
+      "construct_ms": 5.71,
+      "serialize_ms": 3.297,
+      "spec_kb": 75.19,
+      "py_material_update": {
+        "median_ms": 0.004,
+        "p95_ms": 0.004
+      }
+    },
+    {
+      "mode": "separate",
+      "meshes": 1000,
+      "construct_ms": 46.513,
+      "serialize_ms": 21.822,
+      "spec_kb": 750.07,
+      "py_material_update": {
+        "median_ms": 0.002,
+        "p95_ms": 0.003
+      }
+    },
+    {
+      "mode": "separate",
+      "meshes": 10000,
+      "construct_ms": 395.49,
+      "serialize_ms": 312.592,
+      "spec_kb": 7503.75,
+      "py_material_update": {
+        "median_ms": 0.002,
+        "p95_ms": 0.004
+      }
+    }
+  ],
+  "browser_scenarios": {
+    "boot_500_meshes": {
+      "load_three_ms": 214.1,
+      "webgl_init_ms": 38.9,
+      "first_render_ms": 47.8,
+      "materials": 1,
+      "geometries": 1,
+      "heap_mb_start": 5.39
+    },
+    "incremental_shared_mat_updates_20": {
+      "wall": {
+        "median_ms": 110.165,
+        "p95_ms": 130.394
+      },
+      "js_lookup_mutate": {
+        "median_ms": 0.0,
+        "p95_ms": 0.1
+      },
+      "webgl_render": {
+        "median_ms": 1.1,
+        "p95_ms": 1.7
+      }
+    },
+    "shadow_and_multilight_render_ms": {
+      "multi_light": 46.7,
+      "shadow_low_512": 46.1,
+      "shadow_med_1024": 6.4,
+      "shadow_high_2048": 3.2,
+      "shadow_off": 9.1
+    },
+    "heap_mb_end": 9.61,
+    "end_gpu_resources": {
+      "materials": 1,
+      "geometries": 1,
+      "textures": 3
+    }
+  }
+}

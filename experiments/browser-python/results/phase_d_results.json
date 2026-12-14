@@ -1,0 +1,119 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "cpu_count": 16,
+    "host_python": "3.14.9",
+    "chromium_version": "160.0.8195.19"
+  },
+  "cold": {
+    "shell_visible_ms": 65.02,
+    "cold_tti_ms": 5792.81,
+    "wire_bytes": 6399500,
+    "wire_kb": 6249.51,
+    "requests": [
+      {
+        "path": "/",
+        "wire_bytes": 566
+      },
+      {
+        "path": "/_pyfront/pyodide/314.0.8/pyodide.mjs",
+        "wire_bytes": 7100
+      },
+      {
+        "path": "/_pyfront/bridge/styles.css",
+        "wire_bytes": 3110
+      },
+      {
+        "path": "/_pyfront/bridge/main.js",
+        "wire_bytes": 11091
+      },
+      {
+        "path": "/_pyfront/bridge/worker.js",
+        "wire_bytes": 3993
+      },
+      {
+        "path": "/_pyfront/bootstrap",
+        "wire_bytes": 269
+      },
+      {
+        "path": "/_pyfront/client/bundle.json",
+        "wire_bytes": 32892
+      },
+      {
+        "path": "/_pyfront/pyodide/314.0.8/python_stdlib.zip",
+        "wire_bytes": 2545550
+      },
+      {
+        "path": "/_pyfront/pyodide/314.0.8/pyodide.asm.mjs",
+        "wire_bytes": 261297
+      },
+      {
+        "path": "/_pyfront/pyodide/314.0.8/pyodide.asm.wasm",
+        "wire_bytes": 3533632
+      }
+    ],
+    "worker_timings": {
+      "downloadModuleMs": 123.59999999962747,
+      "pyodideBootMs": 5253.9000000003725,
+      "memfsWriteMs": 9.900000000372529,
+      "pyimportMs": 143.5,
+      "snapshotHit": false,
+      "appMountMs": 124.40000000037253,
+      "totalWorkerInitMs": 5655.300000000745,
+      "totalMainToReadyMs": 5719.10000000149
+    }
+  },
+  "warm": {
+    "warm_tti_ms": 976.48,
+    "wire_bytes": 51923,
+    "wire_kb": 50.71,
+    "requests": [
+      {
+        "path": "/",
+        "wire_bytes": 566
+      },
+      {
+        "path": "/_pyfront/bridge/styles.css",
+        "wire_bytes": 3110
+      },
+      {
+        "path": "/_pyfront/bridge/main.js",
+        "wire_bytes": 11091
+      },
+      {
+        "path": "/_pyfront/bootstrap",
+        "wire_bytes": 271
+      },
+      {
+        "path": "/_pyfront/bridge/worker.js",
+        "wire_bytes": 3993
+      },
+      {
+        "path": "/_pyfront/client/bundle.json",
+        "wire_bytes": 32892
+      }
+    ],
+    "worker_timings": {
+      "downloadModuleMs": 21.200000001117587,
+      "pyodideBootMs": 608.9000000003725,
+      "memfsWriteMs": 234.89999999850988,
+      "pyimportMs": 1.200000001117587,
+      "snapshotHit": true,
+      "appMountMs": 21.40000000037253,
+      "totalWorkerInitMs": 887.6000000014901,
+      "totalMainToReadyMs": 925.9000000003725
+    }
+  },
+  "interactions": {
+    "local_click_median_ms": 16.7,
+    "local_click_p95_ms": 17.5,
+    "local_backend_requests": 0,
+    "rpc_round_trip_median_ms": 83.415
+  },
+  "memory": {
+    "init_js_heap_mb": 2.77,
+    "init_wasm_linear_mb": 30.0,
+    "after_js_heap_mb": 3.01,
+    "after_wasm_linear_mb": 30.0
+  }
+}

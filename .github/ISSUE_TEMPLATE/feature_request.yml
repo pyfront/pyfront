@@ -1,0 +1,22 @@
+name: Feature Request
+description: Propose an improvement or API addition aligned with PyFront's roadmap
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Use Case
+      description: What real application problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Python API
+      render: python
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Architectural Alignment
+      options:
+        - label: Compatible with PyFront Python-native client/server ownership (no mandatory React/SolidJS user API)

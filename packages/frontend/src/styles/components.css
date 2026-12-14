@@ -1,0 +1,172 @@
+.pf-page {
+  min-height: 100vh;
+}
+
+.pf-page-inner,
+.pf-container {
+  width: 100%;
+  max-width: var(--pf-page-max-width, 1120px);
+  margin: 0 auto;
+}
+
+.pf-pad-none { padding: var(--pf-space-none); }
+.pf-pad-xs { padding: var(--pf-space-xs); }
+.pf-pad-sm { padding: var(--pf-space-sm); }
+.pf-pad-md { padding: var(--pf-space-md); }
+.pf-pad-lg { padding: var(--pf-space-lg); }
+.pf-pad-xl { padding: var(--pf-space-xl); }
+
+.pf-gap-none { gap: var(--pf-space-none); }
+.pf-gap-xs { gap: var(--pf-space-xs); }
+.pf-gap-sm { gap: var(--pf-space-sm); }
+.pf-gap-md { gap: var(--pf-space-md); }
+.pf-gap-lg { gap: var(--pf-space-lg); }
+.pf-gap-xl { gap: var(--pf-space-xl); }
+
+.pf-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.pf-row {
+  display: flex;
+  flex-direction: row;
+}
+
+.pf-wrap { flex-wrap: wrap; }
+.pf-nowrap { flex-wrap: nowrap; }
+
+.pf-align-start { align-items: flex-start; }
+.pf-align-center { align-items: center; }
+.pf-align-end { align-items: flex-end; }
+.pf-align-stretch { align-items: stretch; }
+
+.pf-justify-start { justify-content: flex-start; }
+.pf-justify-center { justify-content: center; }
+.pf-justify-end { justify-content: flex-end; }
+.pf-justify-between { justify-content: space-between; }
+.pf-justify-around { justify-content: space-around; }
+
+.pf-card {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--pf-surface);
+  border: 1px solid var(--pf-border);
+  border-radius: var(--pf-radius-lg);
+  box-shadow: var(--pf-shadow-sm);
+}
+
+.pf-card-elevated {
+  background-color: var(--pf-surface-elevated);
+  box-shadow: var(--pf-shadow-md);
+}
+
+.pf-card-outlined {
+  box-shadow: none;
+  border-color: var(--pf-border-strong);
+}
+
+.pf-heading {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.pf-h1 { font-size: 1.875rem; }
+.pf-h2 { font-size: 1.5rem; }
+.pf-h3 { font-size: 1.25rem; }
+.pf-h4 { font-size: 1.125rem; }
+.pf-h5 { font-size: 1rem; }
+.pf-h6 { font-size: 0.875rem; }
+
+.pf-text { margin: 0; }
+.pf-text-sm { font-size: 0.875rem; }
+.pf-text-md { font-size: 1rem; }
+.pf-text-lg { font-size: 1.125rem; }
+.pf-text-muted { color: var(--pf-text-muted); }
+
+code.pf-text {
+  font-family: var(--pf-font-mono);
+  background: var(--pf-surface-subtle);
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--pf-radius-sm);
+}
+
+.pf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  padding: 0.55rem 1rem;
+  border-radius: var(--pf-radius-md);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
+}
+
+.pf-btn:active:not(:disabled) { transform: translateY(1px); }
+.pf-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.pf-btn-primary {
+  background-color: var(--pf-accent);
+  color: var(--pf-accent-contrast);
+}
+.pf-btn-primary:hover:not(:disabled) { background-color: var(--pf-accent-hover); }
+
+.pf-btn-secondary {
+  background-color: var(--pf-surface-subtle);
+  color: var(--pf-text);
+  border-color: var(--pf-border-strong);
+}
+.pf-btn-secondary:hover:not(:disabled) { border-color: var(--pf-text-muted); }
+
+.pf-btn-ghost {
+  background-color: transparent;
+  color: var(--pf-text);
+  border-color: var(--pf-border);
+}
+.pf-btn-ghost:hover:not(:disabled) { background-color: var(--pf-surface-subtle); }
+
+.pf-btn-danger {
+  background-color: var(--pf-danger);
+  color: #ffffff;
+}
+.pf-btn-danger:hover:not(:disabled) { background-color: var(--pf-danger-hover); }
+
+.pf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.pf-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--pf-text);
+}
+
+.pf-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: 0.95rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--pf-radius-md);
+  border: 1px solid var(--pf-border-strong);
+  background-color: var(--pf-surface);
+  color: var(--pf-text);
+}
+
+.pf-input-error { border-color: var(--pf-danger); }
+.pf-field-error { margin: 0; font-size: 0.8125rem; color: var(--pf-danger); }
+
+.pf-error-banner {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--pf-radius-md);
+  border: 1px solid var(--pf-danger);
+  background: var(--pf-surface);
+  color: var(--pf-danger);
+}

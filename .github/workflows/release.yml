@@ -1,0 +1,87 @@
+name: PyFront Trusted PyPI Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Publish target environment ('testpypi' or 'pypi')"
+        required: true
+        default: "testpypi"
+        type: choice
+        options:
+          - testpypi
+          - pypi
+
+permissions:
+  contents: read
+
+jobs:
+  build-distributions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: packages/frontend/package-lock.json
+
+      - name: Build bundled frontend ESM chunks
+        working-directory: packages/frontend
+        run: npm ci && npm run build
+
+      - name: Build verified wheel and source distribution
+        run: |
+          uv sync --locked
+          uv run pyfront runtime fetch --dest .pyfront/runtime/pyodide/314.0.8
+          uv run pyfront runtime fetch --three --dest .pyfront/runtime/three/0.187.0
+          uv run playwright install --with-deps chromium || uv run playwright install chromium
+          uv build --wheel --sdist --out-dir dist
+          PYFRONT_PYODIDE_DIR="${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8" \
+          PYFRONT_THREE_DIR="${{ github.workspace }}/.pyfront/runtime/three/0.187.0" \
+          uv run pytest tests/packaging/test_wheel_and_sdist.py -v
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pyfront-distributions
+          path: dist/*
+
+  publish-testpypi:
+    if: ${{ inputs.target == 'testpypi' }}
+    needs: build-distributions
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/pyfront
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pyfront-distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  publish-pypi:
+    if: ${{ inputs.target == 'pypi' }}
+    needs: build-distributions
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pyfront
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pyfront-distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

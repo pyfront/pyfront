@@ -1,0 +1,174 @@
+{
+  "python_scales": [
+    {
+      "mesh_count": 1,
+      "python_construct_ms": 0.274,
+      "python_serialize_ms": 0.101,
+      "spec_bytes": 1246,
+      "python_child_transform_emit": {
+        "median_ms": 0.005,
+        "p95_ms": 0.008
+      },
+      "python_parent_transform_emit": {
+        "median_ms": 0.013,
+        "p95_ms": 0.017
+      },
+      "python_dispose_ms": 0.088
+    },
+    {
+      "mesh_count": 100,
+      "python_construct_ms": 2.481,
+      "python_serialize_ms": 1.883,
+      "spec_bytes": 53515,
+      "python_child_transform_emit": {
+        "median_ms": 0.005,
+        "p95_ms": 0.006
+      },
+      "python_parent_transform_emit": {
+        "median_ms": 0.013,
+        "p95_ms": 0.014
+      },
+      "python_dispose_ms": 0.395
+    },
+    {
+      "mesh_count": 1000,
+      "python_construct_ms": 22.662,
+      "python_serialize_ms": 18.441,
+      "spec_bytes": 534999,
+      "python_child_transform_emit": {
+        "median_ms": 0.005,
+        "p95_ms": 0.007
+      },
+      "python_parent_transform_emit": {
+        "median_ms": 0.012,
+        "p95_ms": 0.014
+      },
+      "python_dispose_ms": 2.93
+    },
+    {
+      "mesh_count": 10000,
+      "python_construct_ms": 221.946,
+      "python_serialize_ms": 162.774,
+      "spec_bytes": 5379219,
+      "python_child_transform_emit": {
+        "median_ms": 0.005,
+        "p95_ms": 0.006
+      },
+      "python_parent_transform_emit": {
+        "median_ms": 0.013,
+        "p95_ms": 0.013
+      },
+      "python_dispose_ms": 40.216
+    }
+  ],
+  "browser_scales": [
+    {
+      "mesh_count": 1,
+      "pyodide_boot_ms": 3861.2,
+      "worker_app_mount_ms": 300.9,
+      "webgl_init_ms": 28.2,
+      "first_render_ms": 33.4,
+      "geometries_gpu": 2,
+      "draw_calls": 1,
+      "child_update_pw": {
+        "median_ms": 80.371,
+        "p95_ms": 81.446
+      },
+      "child_apply_to_render_js": {
+        "median_ms": 0.6,
+        "p95_ms": 0.8
+      },
+      "parent_update_pw": {
+        "median_ms": 81.209,
+        "p95_ms": 82.128
+      },
+      "binary_buf_upload_pw": {
+        "median_ms": 81.775,
+        "p95_ms": 81.808
+      },
+      "dispose_e2e_ms": 82.98,
+      "js_heap_mb": 9.54
+    },
+    {
+      "mesh_count": 100,
+      "pyodide_boot_ms": 3948.3,
+      "worker_app_mount_ms": 345.7,
+      "webgl_init_ms": 27.6,
+      "first_render_ms": 35.4,
+      "geometries_gpu": 2,
+      "draw_calls": 67,
+      "child_update_pw": {
+        "median_ms": 79.882,
+        "p95_ms": 80.468
+      },
+      "child_apply_to_render_js": {
+        "median_ms": 1.3,
+        "p95_ms": 1.7
+      },
+      "parent_update_pw": {
+        "median_ms": 81.6,
+        "p95_ms": 81.926
+      },
+      "binary_buf_upload_pw": {
+        "median_ms": 81.535,
+        "p95_ms": 81.994
+      },
+      "dispose_e2e_ms": 81.42,
+      "js_heap_mb": 9.54
+    },
+    {
+      "mesh_count": 1000,
+      "pyodide_boot_ms": 3963.5,
+      "worker_app_mount_ms": 464.3,
+      "webgl_init_ms": 35.3,
+      "first_render_ms": 43.5,
+      "geometries_gpu": 2,
+      "draw_calls": 485,
+      "child_update_pw": {
+        "median_ms": 80.036,
+        "p95_ms": 80.437
+      },
+      "child_apply_to_render_js": {
+        "median_ms": 2.1,
+        "p95_ms": 2.2
+      },
+      "parent_update_pw": {
+        "median_ms": 82.036,
+        "p95_ms": 83.633
+      },
+      "binary_buf_upload_pw": {
+        "median_ms": 80.634,
+        "p95_ms": 82.839
+      },
+      "dispose_e2e_ms": 81.05,
+      "js_heap_mb": 12.78
+    },
+    {
+      "mesh_count": 10000,
+      "pyodide_boot_ms": 3946.3,
+      "worker_app_mount_ms": 1542.5,
+      "webgl_init_ms": 82.4,
+      "first_render_ms": 57.0,
+      "geometries_gpu": 2,
+      "draw_calls": 2272,
+      "child_update_pw": {
+        "median_ms": 114.311,
+        "p95_ms": 125.627
+      },
+      "child_apply_to_render_js": {
+        "median_ms": 9.2,
+        "p95_ms": 9.3
+      },
+      "parent_update_pw": {
+        "median_ms": 150.905,
+        "p95_ms": 178.065
+      },
+      "binary_buf_upload_pw": {
+        "median_ms": 115.213,
+        "p95_ms": 120.407
+      },
+      "dispose_e2e_ms": 72.02,
+      "js_heap_mb": 37.77
+    }
+  ]
+}

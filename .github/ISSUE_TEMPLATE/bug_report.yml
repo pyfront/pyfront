@@ -1,0 +1,34 @@
+name: Bug Report
+description: Report a reproducible bug in PyFront runtime, CLI, UI, or graphics
+labels: ["bug", "triage"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Description
+      description: Clear description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Python Reproduction
+      description: Paste a minimal app or test snippet that reproduces the bug.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment (`pyfront info` / `pyfront doctor`)
+      placeholder: |
+        PyFront: 0.1.0a0
+        Python: 3.14.x
+        OS & Browser: Windows 11 / Chrome ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Browser Console / Server Logs
+      description: Include relevant console errors, traceback, or network errors.

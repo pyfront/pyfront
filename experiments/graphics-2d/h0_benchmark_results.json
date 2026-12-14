@@ -1,0 +1,72 @@
+{
+  "offscreen_pyodide_ffi_1000": {
+    "type": "ffi_done",
+    "ms": 32.29999999888241
+  },
+  "canvas_binary_batch": {
+    "100": {
+      "pyMs": 2.699999999254942,
+      "drawMs": 2.199999999254942,
+      "totalMs": 5.900000000372529,
+      "byteLength": 2400
+    },
+    "1000": {
+      "pyMs": 3.5,
+      "drawMs": 0.599999999627471,
+      "totalMs": 4.400000000372529,
+      "byteLength": 24000
+    },
+    "10000": {
+      "pyMs": 18.09999999962747,
+      "drawMs": 1.800000000745058,
+      "totalMs": 20.300000000745058,
+      "byteLength": 240000
+    },
+    "50000": {
+      "pyMs": 70.09999999962747,
+      "drawMs": 11.800000000745058,
+      "totalMs": 82.30000000074506,
+      "byteLength": 1200000
+    }
+  },
+  "svg_dom": {
+    "100": {
+      "pyMs": 3.700000001117587,
+      "domMs": 8.900000000372529,
+      "totalMs": 13.400000000372529,
+      "nodes": 100,
+      "targeted_update_100": {
+        "updateMs": 0.900000000372529,
+        "totalNodes": 100,
+        "mutated": 100
+      }
+    },
+    "1000": {
+      "pyMs": 7.700000001117587,
+      "domMs": 15,
+      "totalMs": 23.5,
+      "nodes": 1000,
+      "targeted_update_100": {
+        "updateMs": 0.7000000011175871,
+        "totalNodes": 1000,
+        "mutated": 100
+      }
+    },
+    "10000": {
+      "pyMs": 58.79999999888241,
+      "domMs": 117.59999999962747,
+      "totalMs": 183.30000000074506,
+      "nodes": 10000,
+      "targeted_update_100": {
+        "updateMs": 1.8999999985098839,
+        "totalNodes": 10000,
+        "mutated": 100
+      }
+    }
+  },
+  "raf_animation": {
+    "frames": 20,
+    "totalMs": 319.80000000074506,
+    "avgFrameMs": 15.990000000037252
+  }
+}

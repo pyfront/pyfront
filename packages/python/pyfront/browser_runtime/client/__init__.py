@@ -1,0 +1,275 @@
+"""Public Python API exposed inside the Pyodide browser runtime (`import pyfront as pf`).
+
+Uses PEP 562 lazy attribute loading for optional subsystems (`router`, `forms`,
+`context`, `query`, `motion`, `packages`, `rpc`) so minimal apps skip importing
+unused stdlib/framework modules on cold boot while preserving static type hints.
+"""
+
+from __future__ import annotations
+
+import importlib
+from typing import TYPE_CHECKING, Any
+
+from .browser import BrowserFile, browser
+from .components import (
+    Button,
+    Card,
+    Column,
+    Container,
+    Heading,
+    Input,
+    Page,
+    Row,
+    Show,
+    Stack,
+    Text,
+    VNode,
+    client,
+)
+from .reactive import (
+    Computed,
+    Effect,
+    Scope,
+    State,
+    batch,
+    computed,
+    effect,
+    on_cleanup,
+    on_mount,
+    state,
+)
+from .rpc import PyFrontRPCError, PyFrontServerError, on_server_event, rpc, rpc_stream
+from .vdom import DOMEvent
+
+if TYPE_CHECKING:
+    from .animation import Animation, animate
+    from .components import (
+        Alert,
+        Badge,
+        Checkbox,
+        CustomElement,
+        Divider,
+        Dynamic,
+        ErrorBoundary,
+        For,
+        Grid,
+        Modal,
+        Navigation,
+        Progress,
+        Select,
+        Sidebar,
+        Spinner,
+        Switch,
+        Table,
+        Tabs,
+        Textarea,
+        ToastContainer,
+        component,
+        dismiss_toast,
+        push_toast,
+    )
+    from .context import Context, Provider, create_context, use_context
+    from .forms import FieldState, Form, FormState, email_validator, min_length, required
+    from .gfx_core import BBox, GraphicsEvent, Matrix2D, ViewportTransform
+    from .gfx_history import HistoryManager
+    from .gfx_interaction import EditorController, LayerManager, SelectionManager
+    from .graphics import Canvas, display
+    from .graphics3d import View3D
+    from .motion import MotionPreset, Transition
+    from .packages import load_package, runtime_diagnostics
+    from .query import QueryResource, clear_query_cache, invalidate_query, use_query
+    from .router import (
+        Link,
+        Outlet,
+        Route,
+        RouteGroup,
+        RouteMatch,
+        Router,
+        navigate,
+        route,
+        use_params,
+        use_route,
+        use_search_params,
+    )
+    from .svg import SVG
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "Alert": (".components", "Alert"),
+    "Animation": (".animation", "Animation"),
+    "BBox": (".gfx_core", "BBox"),
+    "Badge": (".components", "Badge"),
+    "Canvas": (".graphics", "Canvas"),
+    "Checkbox": (".components", "Checkbox"),
+    "CustomElement": (".components", "CustomElement"),
+    "Divider": (".components", "Divider"),
+    "Dynamic": (".components", "Dynamic"),
+    "EditorController": (".gfx_interaction", "EditorController"),
+    "ErrorBoundary": (".components", "ErrorBoundary"),
+    "For": (".components", "For"),
+    "GraphicsEvent": (".gfx_core", "GraphicsEvent"),
+    "Grid": (".components", "Grid"),
+    "HistoryManager": (".gfx_history", "HistoryManager"),
+    "LayerManager": (".gfx_interaction", "LayerManager"),
+    "Matrix2D": (".gfx_core", "Matrix2D"),
+    "Modal": (".components", "Modal"),
+    "Navigation": (".components", "Navigation"),
+    "Progress": (".components", "Progress"),
+    "SelectionManager": (".gfx_interaction", "SelectionManager"),
+    "Select": (".components", "Select"),
+    "Sidebar": (".components", "Sidebar"),
+    "Spinner": (".components", "Spinner"),
+    "SVG": (".svg", "SVG"),
+    "Switch": (".components", "Switch"),
+    "Table": (".components", "Table"),
+    "Tabs": (".components", "Tabs"),
+    "Textarea": (".components", "Textarea"),
+    "ToastContainer": (".components", "ToastContainer"),
+    "View3D": (".graphics3d", "View3D"),
+    "ViewportTransform": (".gfx_core", "ViewportTransform"),
+    "animate": (".animation", "animate"),
+    "component": (".components", "component"),
+    "dismiss_toast": (".components", "dismiss_toast"),
+    "display": (".graphics", "display"),
+    "push_toast": (".components", "push_toast"),
+    "Context": (".context", "Context"),
+    "Provider": (".context", "Provider"),
+    "create_context": (".context", "create_context"),
+    "use_context": (".context", "use_context"),
+    "FieldState": (".forms", "FieldState"),
+    "Form": (".forms", "Form"),
+    "FormState": (".forms", "FormState"),
+    "email_validator": (".forms", "email_validator"),
+    "min_length": (".forms", "min_length"),
+    "required": (".forms", "required"),
+    "MotionPreset": (".motion", "MotionPreset"),
+    "Transition": (".motion", "Transition"),
+    "QueryResource": (".query", "QueryResource"),
+    "clear_query_cache": (".query", "clear_query_cache"),
+    "invalidate_query": (".query", "invalidate_query"),
+    "use_query": (".query", "use_query"),
+    "Link": (".router", "Link"),
+    "Outlet": (".router", "Outlet"),
+    "Route": (".router", "Route"),
+    "RouteGroup": (".router", "RouteGroup"),
+    "RouteMatch": (".router", "RouteMatch"),
+    "Router": (".router", "Router"),
+    "navigate": (".router", "navigate"),
+    "route": (".router", "route"),
+    "use_params": (".router", "use_params"),
+    "use_route": (".router", "use_route"),
+    "use_search_params": (".router", "use_search_params"),
+    "load_package": (".packages", "load_package"),
+    "runtime_diagnostics": (".packages", "runtime_diagnostics"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod_name, attr_name = target
+    mod = importlib.import_module(mod_name, __package__)
+    val = getattr(mod, attr_name)
+    globals()[name] = val
+    return val
+
+
+__all__ = [
+    "Alert",
+    "Animation",
+    "BBox",
+    "Badge",
+    "BrowserFile",
+    "Button",
+    "Canvas",
+    "Card",
+    "Checkbox",
+    "Column",
+    "Computed",
+    "Container",
+    "Context",
+    "CustomElement",
+    "DOMEvent",
+    "Divider",
+    "Dynamic",
+    "EditorController",
+    "Effect",
+    "ErrorBoundary",
+    "FieldState",
+    "For",
+    "Form",
+    "FormState",
+    "GraphicsEvent",
+    "Grid",
+    "Heading",
+    "HistoryManager",
+    "Input",
+    "LayerManager",
+    "Link",
+    "Matrix2D",
+    "Modal",
+    "MotionPreset",
+    "Navigation",
+    "Outlet",
+    "Page",
+    "Progress",
+    "Provider",
+    "PyFrontRPCError",
+    "PyFrontServerError",
+    "QueryResource",
+    "Route",
+    "RouteGroup",
+    "RouteMatch",
+    "Router",
+    "Row",
+    "SVG",
+    "Scope",
+    "Select",
+    "SelectionManager",
+    "Show",
+    "Sidebar",
+    "Spinner",
+    "Stack",
+    "State",
+    "Switch",
+    "Table",
+    "Tabs",
+    "Text",
+    "Textarea",
+    "ToastContainer",
+    "Transition",
+    "VNode",
+    "View3D",
+    "ViewportTransform",
+    "animate",
+    "batch",
+    "browser",
+    "clear_query_cache",
+    "client",
+    "component",
+    "computed",
+    "create_context",
+    "dismiss_toast",
+    "display",
+    "effect",
+    "email_validator",
+    "invalidate_query",
+    "load_package",
+    "min_length",
+    "navigate",
+    "on_cleanup",
+    "on_mount",
+    "on_server_event",
+    "push_toast",
+    "required",
+    "route",
+    "rpc",
+    "rpc_stream",
+    "runtime_diagnostics",
+    "state",
+    "use_context",
+    "use_params",
+    "use_query",
+    "use_route",
+    "use_search_params",
+]

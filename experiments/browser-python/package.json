@@ -1,0 +1,10 @@
+{
+  "name": "pyfront-browser-python-experiments",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@micropython/micropython-webassembly-pyscript": "1.29.0-6",
+    "pyodide": "314.0.8"
+  }
+}

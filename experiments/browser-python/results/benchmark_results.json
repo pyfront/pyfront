@@ -1,0 +1,873 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "cpu_count": 16,
+    "host_python": "3.14.9",
+    "chromium_version": "160.0.8195.19",
+    "runtime_versions": {
+      "pyodide": "314.0.8",
+      "micropython_wasm": "1.29.0-6",
+      "transcrypt": "3.9.5"
+    }
+  },
+  "results": [
+    {
+      "name": "pyodide-main",
+      "route": "/pyodide/main",
+      "info": {
+        "runtime": "pyodide-main",
+        "implementation": "cpython",
+        "python_version": "3.14.2",
+        "platform": "emscripten",
+        "execution_mode": "browser_python_main_thread",
+        "compat": {
+          "dataclasses": true,
+          "typing": true,
+          "json": true,
+          "re": true,
+          "asyncio": true,
+          "collections": true,
+          "itertools": true,
+          "functools": true,
+          "datetime": true,
+          "decimal": true,
+          "urllib.parse": true,
+          "dataclass_instance": true,
+          "match_case": true,
+          "closures_and_lambdas": true,
+          "exception_traceback": true
+        }
+      },
+      "cold": {
+        "wall_to_ready_ms": 5199.82,
+        "timings": {
+          "navToBootMs": 4836.300000000745,
+          "bootToRenderMs": 294.5,
+          "totalInitMs": 5130.800000000745
+        },
+        "network": {
+          "total_wire_bytes": 6334585,
+          "total_wire_kb": 6186.12,
+          "total_wire_mb": 6.041,
+          "total_requests": 8,
+          "by_category": {
+            "html": {
+              "wire_bytes": 519,
+              "files": 1
+            },
+            "css": {
+              "wire_bytes": 620,
+              "files": 1
+            },
+            "js": {
+              "wire_bytes": 267932,
+              "files": 2
+            },
+            "metadata_json": {
+              "wire_bytes": 27567,
+              "files": 1
+            },
+            "stdlib": {
+              "wire_bytes": 2503760,
+              "files": 1
+            },
+            "wasm": {
+              "wire_bytes": 3531425,
+              "files": 1
+            },
+            "app_py": {
+              "wire_bytes": 2762,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/pyodide/main",
+              "category": "html",
+              "wire_bytes": 519,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/shared/styles.css",
+              "category": "css",
+              "wire_bytes": 620,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide.mjs",
+              "category": "js",
+              "wire_bytes": 7100,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide-lock.json",
+              "category": "metadata_json",
+              "wire_bytes": 27567,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide.asm.mjs",
+              "category": "js",
+              "wire_bytes": 260832,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/python_stdlib.zip",
+              "category": "stdlib",
+              "wire_bytes": 2503760,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide.asm.wasm",
+              "category": "wasm",
+              "wire_bytes": 3531425,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/pyodide/src/app_main.py",
+              "category": "app_py",
+              "wire_bytes": 2762,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "warm": {
+        "wall_to_ready_ms": 3899.19,
+        "timings": {
+          "navToBootMs": 3673.2000000011176,
+          "bootToRenderMs": 202.39999999850988,
+          "totalInitMs": 3875.5999999996275
+        },
+        "network": {
+          "total_wire_bytes": 519,
+          "total_wire_kb": 0.51,
+          "total_wire_mb": 0.0,
+          "total_requests": 1,
+          "by_category": {
+            "html": {
+              "wire_bytes": 519,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/pyodide/main",
+              "category": "html",
+              "wire_bytes": 519,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "latencies": {
+        "click_median_ms": 0.2,
+        "click_p95_ms": 0.3,
+        "click_mean_ms": 0.19,
+        "validation_median_ms": 0.05,
+        "validation_p95_ms": 0.1,
+        "server_rt_median_ms": 64.306
+      },
+      "responsiveness_heavy_compute": {
+        "compute_wall_ms": 81.5,
+        "heavy_output": "sum=5208302083375000 in 80.1ms",
+        "frames_rendered": 9,
+        "max_raf_delta_ms": 66.6
+      },
+      "memory": {
+        "after_init": {
+          "js_heap_used_mb": 9.94,
+          "js_heap_total_mb": 16.52,
+          "wasm_linear_mb": 30.0,
+          "combined_used_mb": 39.94
+        },
+        "after_heavy": {
+          "js_heap_used_mb": 12.3,
+          "js_heap_total_mb": 17.34,
+          "wasm_linear_mb": 30.0,
+          "combined_used_mb": 42.3
+        },
+        "after_idle": {
+          "js_heap_used_mb": 12.3,
+          "js_heap_total_mb": 17.34,
+          "wasm_linear_mb": 30.0,
+          "combined_used_mb": 42.3
+        }
+      },
+      "console_errors": 0,
+      "page_errors": 0
+    },
+    {
+      "name": "pyodide-worker",
+      "route": "/pyodide/worker",
+      "info": {
+        "runtime": "pyodide-worker",
+        "implementation": "cpython",
+        "python_version": "3.14.2",
+        "platform": "emscripten",
+        "execution_mode": "browser_python_web_worker",
+        "compat": {
+          "dataclasses": true,
+          "typing": true,
+          "json": true,
+          "re": true,
+          "asyncio": true,
+          "collections": true,
+          "itertools": true,
+          "functools": true,
+          "datetime": true,
+          "decimal": true,
+          "urllib.parse": true,
+          "dataclass_instance": true,
+          "match_case": true,
+          "closures_and_lambdas": true,
+          "exception_traceback": true
+        }
+      },
+      "cold": {
+        "wall_to_ready_ms": 5415.65,
+        "timings": {
+          "navToBootMs": 5090.300000000745,
+          "bootToRenderMs": 217.39999999850988,
+          "totalInitMs": 5377.5999999996275
+        },
+        "network": {
+          "total_wire_bytes": 6334948,
+          "total_wire_kb": 6186.47,
+          "total_wire_mb": 6.041,
+          "total_requests": 9,
+          "by_category": {
+            "html": {
+              "wire_bytes": 1291,
+              "files": 1
+            },
+            "css": {
+              "wire_bytes": 620,
+              "files": 1
+            },
+            "js": {
+              "wire_bytes": 268528,
+              "files": 3
+            },
+            "metadata_json": {
+              "wire_bytes": 27567,
+              "files": 1
+            },
+            "stdlib": {
+              "wire_bytes": 2503760,
+              "files": 1
+            },
+            "wasm": {
+              "wire_bytes": 3531425,
+              "files": 1
+            },
+            "app_py": {
+              "wire_bytes": 1757,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/pyodide/worker",
+              "category": "html",
+              "wire_bytes": 1291,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/shared/styles.css",
+              "category": "css",
+              "wire_bytes": 620,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/pyodide/src/worker.js",
+              "category": "js",
+              "wire_bytes": 596,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide.mjs",
+              "category": "js",
+              "wire_bytes": 7100,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide-lock.json",
+              "category": "metadata_json",
+              "wire_bytes": 27567,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide.asm.mjs",
+              "category": "js",
+              "wire_bytes": 260832,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/python_stdlib.zip",
+              "category": "stdlib",
+              "wire_bytes": 2503760,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/pyodide/pyodide.asm.wasm",
+              "category": "wasm",
+              "wire_bytes": 3531425,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/pyodide/src/app_worker.py",
+              "category": "app_py",
+              "wire_bytes": 1757,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "warm": {
+        "wall_to_ready_ms": 3921.64,
+        "timings": {
+          "navToBootMs": 3683.699999999255,
+          "bootToRenderMs": 190,
+          "totalInitMs": 3893.699999999255
+        },
+        "network": {
+          "total_wire_bytes": 1291,
+          "total_wire_kb": 1.26,
+          "total_wire_mb": 0.001,
+          "total_requests": 1,
+          "by_category": {
+            "html": {
+              "wire_bytes": 1291,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/pyodide/worker",
+              "category": "html",
+              "wire_bytes": 1291,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "latencies": {
+        "click_median_ms": 0.3,
+        "click_p95_ms": 0.6,
+        "click_mean_ms": 0.382,
+        "validation_median_ms": 0.35,
+        "validation_p95_ms": 0.5,
+        "server_rt_median_ms": 64.701
+      },
+      "responsiveness_heavy_compute": {
+        "compute_wall_ms": 80.4,
+        "heavy_output": "sum=5208302083375000 in 78.2ms",
+        "frames_rendered": 12,
+        "max_raf_delta_ms": 16.8
+      },
+      "memory": {
+        "after_init": {
+          "js_heap_used_mb": 1.8,
+          "js_heap_total_mb": 3.07,
+          "wasm_linear_mb": 30.0,
+          "combined_used_mb": 31.8
+        },
+        "after_heavy": {
+          "js_heap_used_mb": 3.01,
+          "js_heap_total_mb": 5.64,
+          "wasm_linear_mb": 30.0,
+          "combined_used_mb": 33.01
+        },
+        "after_idle": {
+          "js_heap_used_mb": 3.01,
+          "js_heap_total_mb": 5.64,
+          "wasm_linear_mb": 30.0,
+          "combined_used_mb": 33.01
+        }
+      },
+      "console_errors": 0,
+      "page_errors": 0
+    },
+    {
+      "name": "micropython-main",
+      "route": "/micropython/main",
+      "info": {
+        "implementation": "micropython",
+        "execution_mode": "browser_micropython_main_thread",
+        "python_version": "3.4.0",
+        "platform": "webassembly",
+        "compat": {
+          "re": true,
+          "exception_traceback": false,
+          "json": true,
+          "asyncio": true,
+          "dataclasses": false,
+          "itertools": true,
+          "functools": true,
+          "match_case": false,
+          "closures_and_lambdas": true,
+          "urllib.parse": false,
+          "dataclass_instance": false,
+          "datetime": true,
+          "decimal": false,
+          "typing": false,
+          "collections": true
+        },
+        "runtime": "micropython-main"
+      },
+      "cold": {
+        "wall_to_ready_ms": 177.36,
+        "timings": {
+          "navToBootMs": 83.5,
+          "bootToRenderMs": 43.59999999962747,
+          "totalInitMs": 127.09999999962747
+        },
+        "network": {
+          "total_wire_bytes": 232238,
+          "total_wire_kb": 226.79,
+          "total_wire_mb": 0.221,
+          "total_requests": 5,
+          "by_category": {
+            "html": {
+              "wire_bytes": 519,
+              "files": 1
+            },
+            "css": {
+              "wire_bytes": 620,
+              "files": 1
+            },
+            "js": {
+              "wire_bytes": 30912,
+              "files": 1
+            },
+            "wasm": {
+              "wire_bytes": 197646,
+              "files": 1
+            },
+            "app_py": {
+              "wire_bytes": 2541,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/micropython/main",
+              "category": "html",
+              "wire_bytes": 519,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/shared/styles.css",
+              "category": "css",
+              "wire_bytes": 620,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/micropython/micropython.mjs",
+              "category": "js",
+              "wire_bytes": 30912,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/micropython/micropython.wasm",
+              "category": "wasm",
+              "wire_bytes": 197646,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/micropython/src/app_main.py",
+              "category": "app_py",
+              "wire_bytes": 2541,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "warm": {
+        "wall_to_ready_ms": 68.27,
+        "timings": {
+          "navToBootMs": 13.599999999627471,
+          "bootToRenderMs": 28.90000000037253,
+          "totalInitMs": 42.5
+        },
+        "network": {
+          "total_wire_bytes": 519,
+          "total_wire_kb": 0.51,
+          "total_wire_mb": 0.0,
+          "total_requests": 1,
+          "by_category": {
+            "html": {
+              "wire_bytes": 519,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/micropython/main",
+              "category": "html",
+              "wire_bytes": 519,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "latencies": {
+        "click_median_ms": 0.2,
+        "click_p95_ms": 0.4,
+        "click_mean_ms": 0.204,
+        "validation_median_ms": 0.1,
+        "validation_p95_ms": 0.3,
+        "server_rt_median_ms": 65.039
+      },
+      "responsiveness_heavy_compute": {
+        "compute_wall_ms": 207.3,
+        "heavy_output": "sum=5208302083375000 in 197ms",
+        "frames_rendered": 8,
+        "max_raf_delta_ms": 200
+      },
+      "memory": {
+        "after_init": {
+          "js_heap_used_mb": 2.28,
+          "js_heap_total_mb": 4.32,
+          "wasm_linear_mb": 16.19,
+          "combined_used_mb": 18.47
+        },
+        "after_heavy": {
+          "js_heap_used_mb": 2.75,
+          "js_heap_total_mb": 6.39,
+          "wasm_linear_mb": 32.25,
+          "combined_used_mb": 35.0
+        },
+        "after_idle": {
+          "js_heap_used_mb": 2.75,
+          "js_heap_total_mb": 6.39,
+          "wasm_linear_mb": 32.25,
+          "combined_used_mb": 35.0
+        }
+      },
+      "console_errors": 0,
+      "page_errors": 0
+    },
+    {
+      "name": "micropython-worker",
+      "route": "/micropython/worker",
+      "info": {
+        "implementation": "micropython",
+        "execution_mode": "browser_micropython_web_worker",
+        "python_version": "3.4.0",
+        "platform": "webassembly",
+        "compat": {
+          "re": true,
+          "exception_traceback": false,
+          "json": true,
+          "asyncio": true,
+          "dataclasses": false,
+          "itertools": true,
+          "functools": true,
+          "match_case": false,
+          "closures_and_lambdas": true,
+          "urllib.parse": false,
+          "dataclass_instance": false,
+          "datetime": true,
+          "decimal": false,
+          "typing": false,
+          "collections": true
+        },
+        "runtime": "micropython-worker"
+      },
+      "cold": {
+        "wall_to_ready_ms": 225.95,
+        "timings": {
+          "navToBootMs": 83.79999999888241,
+          "bootToRenderMs": 39.09999999962747,
+          "totalInitMs": 189.19999999925494
+        },
+        "network": {
+          "total_wire_bytes": 232848,
+          "total_wire_kb": 227.39,
+          "total_wire_mb": 0.222,
+          "total_requests": 6,
+          "by_category": {
+            "html": {
+              "wire_bytes": 1293,
+              "files": 1
+            },
+            "css": {
+              "wire_bytes": 620,
+              "files": 1
+            },
+            "js": {
+              "wire_bytes": 31510,
+              "files": 2
+            },
+            "wasm": {
+              "wire_bytes": 197646,
+              "files": 1
+            },
+            "app_py": {
+              "wire_bytes": 1779,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/micropython/worker",
+              "category": "html",
+              "wire_bytes": 1293,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/shared/styles.css",
+              "category": "css",
+              "wire_bytes": 620,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/micropython/src/worker.js",
+              "category": "js",
+              "wire_bytes": 598,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/micropython/micropython.mjs",
+              "category": "js",
+              "wire_bytes": 30912,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/runtime/micropython/micropython.wasm",
+              "category": "wasm",
+              "wire_bytes": 197646,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/micropython/src/app_worker.py",
+              "category": "app_py",
+              "wire_bytes": 1779,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "warm": {
+        "wall_to_ready_ms": 100.51,
+        "timings": {
+          "navToBootMs": 24.899999998509884,
+          "bootToRenderMs": 33.5,
+          "totalInitMs": 78.80000000074506
+        },
+        "network": {
+          "total_wire_bytes": 1293,
+          "total_wire_kb": 1.26,
+          "total_wire_mb": 0.001,
+          "total_requests": 1,
+          "by_category": {
+            "html": {
+              "wire_bytes": 1293,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/micropython/worker",
+              "category": "html",
+              "wire_bytes": 1293,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "latencies": {
+        "click_median_ms": 0.3,
+        "click_p95_ms": 0.9,
+        "click_mean_ms": 0.392,
+        "validation_median_ms": 0.3,
+        "validation_p95_ms": 0.6,
+        "server_rt_median_ms": 64.805
+      },
+      "responsiveness_heavy_compute": {
+        "compute_wall_ms": 199.6,
+        "heavy_output": "sum=5208302083375000 in 199ms",
+        "frames_rendered": 19,
+        "max_raf_delta_ms": 16.7
+      },
+      "memory": {
+        "after_init": {
+          "js_heap_used_mb": 1.8,
+          "js_heap_total_mb": 3.07,
+          "wasm_linear_mb": 16.19,
+          "combined_used_mb": 17.99
+        },
+        "after_heavy": {
+          "js_heap_used_mb": 3.31,
+          "js_heap_total_mb": 5.14,
+          "wasm_linear_mb": 32.25,
+          "combined_used_mb": 35.56
+        },
+        "after_idle": {
+          "js_heap_used_mb": 3.31,
+          "js_heap_total_mb": 5.14,
+          "wasm_linear_mb": 32.25,
+          "combined_used_mb": 35.56
+        }
+      },
+      "console_errors": 0,
+      "page_errors": 0
+    },
+    {
+      "name": "transcrypt",
+      "route": "/transcrypt/",
+      "info": {
+        "runtime": "transcrypt",
+        "implementation": "javascript-transpiled",
+        "python_version": "3.9-subset-compiled",
+        "platform": "browser-js",
+        "execution_mode": "compiled_to_js",
+        "compat": {
+          "dataclasses": false,
+          "typing": false,
+          "json": false,
+          "re": true,
+          "asyncio": false,
+          "collections": false,
+          "itertools": true,
+          "functools": false,
+          "datetime": false,
+          "decimal": false,
+          "urllib.parse": false,
+          "dataclass_instance": false,
+          "match_case": false,
+          "closures_and_lambdas": true,
+          "exception_traceback": false
+        }
+      },
+      "cold": {
+        "wall_to_ready_ms": 116.2,
+        "timings": {
+          "navToBootMs": 0,
+          "bootToRenderMs": 1.300000000745058,
+          "totalInitMs": 1.300000000745058
+        },
+        "network": {
+          "total_wire_bytes": 16289,
+          "total_wire_kb": 15.91,
+          "total_wire_mb": 0.016,
+          "total_requests": 5,
+          "by_category": {
+            "html": {
+              "wire_bytes": 259,
+              "files": 1
+            },
+            "css": {
+              "wire_bytes": 620,
+              "files": 1
+            },
+            "js": {
+              "wire_bytes": 15410,
+              "files": 3
+            }
+          },
+          "files": [
+            {
+              "path": "/transcrypt/",
+              "category": "html",
+              "wire_bytes": 259,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/shared/styles.css",
+              "category": "css",
+              "wire_bytes": 620,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/transcrypt/src/__target__/app.js",
+              "category": "js",
+              "wire_bytes": 2996,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/transcrypt/src/__target__/org.transcrypt.__runtime__.js",
+              "category": "js",
+              "wire_bytes": 11979,
+              "encoding": "gzip"
+            },
+            {
+              "path": "/transcrypt/src/__target__/copy.js",
+              "category": "js",
+              "wire_bytes": 435,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "warm": {
+        "wall_to_ready_ms": 64.03,
+        "timings": {
+          "navToBootMs": 0,
+          "bootToRenderMs": 0.40000000037252903,
+          "totalInitMs": 0.40000000037252903
+        },
+        "network": {
+          "total_wire_bytes": 259,
+          "total_wire_kb": 0.25,
+          "total_wire_mb": 0.0,
+          "total_requests": 1,
+          "by_category": {
+            "html": {
+              "wire_bytes": 259,
+              "files": 1
+            }
+          },
+          "files": [
+            {
+              "path": "/transcrypt/",
+              "category": "html",
+              "wire_bytes": 259,
+              "encoding": "gzip"
+            }
+          ]
+        }
+      },
+      "latencies": {
+        "click_median_ms": 0.0,
+        "click_p95_ms": 0.1,
+        "click_mean_ms": 0.046,
+        "validation_median_ms": 0.0,
+        "validation_p95_ms": 0.1,
+        "server_rt_median_ms": 64.231
+      },
+      "responsiveness_heavy_compute": {
+        "compute_wall_ms": 6.1,
+        "heavy_output": "sum=5208302083375000 in 5.8ms",
+        "frames_rendered": 8,
+        "max_raf_delta_ms": 16.8
+      },
+      "memory": {
+        "after_init": {
+          "js_heap_used_mb": 2.01,
+          "js_heap_total_mb": 2.82,
+          "wasm_linear_mb": 0.0,
+          "combined_used_mb": 2.01
+        },
+        "after_heavy": {
+          "js_heap_used_mb": 3.36,
+          "js_heap_total_mb": 6.89,
+          "wasm_linear_mb": 0.0,
+          "combined_used_mb": 3.36
+        },
+        "after_idle": {
+          "js_heap_used_mb": 3.36,
+          "js_heap_total_mb": 6.89,
+          "wasm_linear_mb": 0.0,
+          "combined_used_mb": 3.36
+        }
+      },
+      "console_errors": 0,
+      "page_errors": 0
+    }
+  ]
+}

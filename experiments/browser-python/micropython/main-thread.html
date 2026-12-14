@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <title>MicroPython 1.29 Main-Thread Prototype</title>
+    <link rel="stylesheet" href="/shared/styles.css">
+  </head>
+  <body>
+    <div id="app">Loading MicroPython 1.29...</div>
+    <script type="module">
+      const tStart = performance.now();
+      import { loadMicroPython } from "/runtime/micropython/micropython.mjs";
+      const mp = await loadMicroPython({ url: "/runtime/micropython/micropython.wasm" });
+      window.__GET_WASM_BYTES__ = () => mp._module?.HEAPU8?.buffer?.byteLength ?? 0;
+      const tInit = performance.now();
+      const resp = await fetch("/micropython/src/app_main.py");
+      const code = await resp.text();
+      await mp.runPythonAsync(code);
+      const tRender = performance.now();
+      window.__PROTO_TIMINGS__ = {
+        navToBootMs: tInit - tStart,
+        bootToRenderMs: tRender - tInit,
+        totalInitMs: tRender - tStart,
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to PyFront are documented in this file.
+
+## [0.1.0a0] — Alpha Baseline (Pre-PyPI)
+
+> **Release Status:** Source tree, wheel, and sdist build cleanly under **Apache License 2.0 (`Apache-2.0`)**. Not yet published to PyPI or TestPyPI.
+
+### Highlights
+- **Python-Native Browser Runtime:** Executes frontend UI logic in CPython compiled to WebAssembly (**Pyodide `314.0.8`**) inside a dedicated Web Worker paired with `Starlette` + `Uvicorn` backend RPC and IndexedDB `PF_SNAP_V1` warm snapshot caching.
+- **Component & Reactive Engine:** Fine-grained Python `State`, `Computed`, `Effect`, `Scope` disposal, VDOM patching (`For`, `Show`, `Dynamic`, `ErrorBoundary`), `Form`/`FieldState`, `use_query`, and typed multi-page `Router` with persistent nested layouts.
+- **Developer Tooling & Authoring:** Single-file `@app.page` + `@app.server` apps, modular `client/` projects, `pyfront.toml` + `pyfront.lock.json` client dependency locking, and CLI commands (`create`, `dev`, `check`, `deps`, `doctor`, `profile`, `info`, `runtime`).
+- **Native 2D Graphics (`pyfront.graphics`, `pyfront.svg`):** Retained-mode binary-packed Canvas renderer, native SVG DOM engine with spatial hash indexing, shared `EditorController` / `HistoryManager` transform tools, and browser-rAF `Animation`.
+- **Native 3D Graphics (`pyfront.graphics3d`):** Scene graph (`Scene`, `Object3D`, `Group`, `Mesh`, `Line`, `Points`), 3D math (`Vector3`, `Euler`, `Quaternion`, `Matrix4`), binary `BufferGeometry`, PBR `StandardMaterial`/`BasicMaterial`/`PhongMaterial`/`NormalMaterial`, procedural/binary `DataTexture` & file `Texture`, 5 light types + opt-in `ShadowConfig`, `Fog`/`FogExp2`, `RendererConfig`, `PerspectiveCamera`/`OrthographicCamera`, `OrbitControls`/`TransformControls`, `Ray3`/browser raycast picking, `Model3D` GLTF/GLB loader, native rAF `Animation3D`, and single-draw-call `InstancedMesh` backed by self-hosted Three.js `0.187.0` (`MIT`).
+- **Packaging & Legal Hardening:** Adopted **Apache License 2.0** (`LICENSE`), completed third-party license audit ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [docs/release/license-audit.md](docs/release/license-audit.md)), bundled PEP 561 `py.typed`, explicit wheel + sdist rules, GitHub issue/PR templates, CI/release workflows, and full open-source documentation.

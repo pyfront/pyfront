@@ -1,0 +1,11 @@
+# PyFront 3D Asset Loading, Keyframe Animation & Instancing (H4.5–H4.6)
+
+## Project Assets & GLTF Loading ([assets3d.py](../../packages/python/pyfront/browser_runtime/client/graphics3d/assets3d.py), [textures.py](../../packages/python/pyfront/browser_runtime/client/graphics3d/textures.py), [server.py](../../packages/python/pyfront/browser_runtime/server.py))
+- **Safe Static Asset Serving:** `server.py` exposes `/assets/{file_path:path}` and `/_pyfront/assets/{file_path:path}` before the catch-all SPA shell, enforcing `target.is_relative_to(assets_root)`, blocking dotfiles/`..` traversal, restricting allowed extensions (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.svg`, `.glb`, `.gltf`, `.bin`, `.hdr`, `.exr`, `.json`), and adding `X-Content-Type-Options: nosniff`.
+- **Textures:** `Texture.from_file(path)` and `Texture.from_bytes(data, mime_type=...)` enforce self-hosted CSP/offline safety (rejecting `http://`/`https://`/`file://`/`..`).
+- **`Model3D` / `load_gltf`:** Supports `/assets/*.glb|.gltf` paths and `Model3D.from_bytes(glb)` binary transfer (`GLTFLoader.parse` without network/CSP issues), embedded `AnimationMixer` playback (`play_animation`/`stop_animation`), and GPU cleanup on removal/disposal.
+- **`make_minimal_glb`:** Deterministic pure-Python glTF 2.0 binary generator for offline fixtures and apps.
+
+## Browser-Driven 3D Animation & `InstancedMesh` ([animation3d.py](../../packages/python/pyfront/browser_runtime/client/graphics3d/animation3d.py), [core.py](../../packages/python/pyfront/browser_runtime/client/graphics3d/core.py))
+- `KeyframeTrack3D` + `AnimationClip3D` + `Animation3D` interpolate object transforms (`position`, `rotation`, `quaternion` slerp, `scale`), light properties (`color`, `intensity`), and material properties (`color`, `opacity`, `emissive_intensity`, `roughness`, `metalness`) inside browser `requestAnimationFrame` with zero per-frame Worker messages, emitting only `animation_loop` / `animation_finished`.
+- `InstancedMesh(geometry, material, count)` packs column-major `<16f` instance matrices and optional `<3f` RGB colors into transferable binary payloads (`upload_instances`), rendering thousands of meshes in a single WebGL draw call.

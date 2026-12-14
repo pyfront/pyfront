@@ -1,0 +1,140 @@
+[build-system]
+requires = ["hatchling>=1.33.0,<2.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyfront"
+version = "0.1.0a0"
+description = "Python-native full-stack frontend application framework executing client UI logic in browser WebAssembly (Pyodide) with native DOM, 2D Canvas/SVG, and 3D graphics."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+keywords = [
+    "pyfront",
+    "webassembly",
+    "pyodide",
+    "frontend",
+    "fullstack",
+    "starlette",
+    "reactive",
+    "canvas",
+    "svg",
+    "3d",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Topic :: Software Development :: User Interfaces",
+    "Typing :: Typed",
+]
+dependencies = [
+    "starlette>=1.10.0,<2.0",
+    "uvicorn[standard]>=0.56.0,<1.0",
+]
+
+[project.urls]
+Repository = "https://github.com/pyfront/pyfront"
+Documentation = "https://github.com/pyfront/pyfront/tree/main/docs"
+Changelog = "https://github.com/pyfront/pyfront/blob/main/CHANGELOG.md"
+Issues = "https://github.com/pyfront/pyfront/issues"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0,<10.0",
+    "httpx>=0.29.0,<1.0",
+    "playwright>=1.66.0,<2.0",
+    "ruff>=0.17.7,<1.0",
+    "pyright>=1.1.414,<2.0",
+]
+
+[project.scripts]
+pyfront = "pyfront.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["packages/python/pyfront"]
+artifacts = [
+    "packages/python/pyfront/assets/**",
+    "packages/python/pyfront/py.typed",
+]
+exclude = [
+    "**/__pycache__",
+    "**/*.pyc",
+]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "pyproject.toml",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md",
+    "packages/python/pyfront/**",
+    "packages/frontend/package.json",
+    "packages/frontend/package-lock.json",
+    "packages/frontend/tsconfig.json",
+    "packages/frontend/vite.config.ts",
+    "packages/frontend/src/**",
+    "examples/**",
+    "tests/**",
+    "docs/**",
+]
+artifacts = [
+    "packages/python/pyfront/assets/**",
+    "packages/python/pyfront/py.typed",
+]
+exclude = [
+    "**/.venv/**",
+    "**/.pyfront/**",
+    "**/node_modules/**",
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "**/.pytest_cache/**",
+    "**/.ruff_cache/**",
+    "dist/**",
+    "build/**",
+    "experiments/**",
+    "**/*.whl",
+    "**/*.tar.gz",
+    "**/.env",
+    "**/.env.*",
+    "**/*.pem",
+    "**/*.key",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["packages/python", "tests", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pyright]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+extraPaths = ["packages/python"]
+include = ["packages/python", "tests", "examples"]
+
+[[tool.pyright.executionEnvironments]]
+root = "examples/multipage-app/client"
+extraPaths = ["packages/python", "examples/multipage-app/client"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["packages/python"]
+markers = [
+    "online: network-dependent package fetch tests requiring PYFRONT_RUN_ONLINE_PACKAGE_TEST=1",
+]

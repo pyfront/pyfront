@@ -1,0 +1,1 @@
+"""Multipage PyFront client pages."""
