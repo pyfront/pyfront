@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -11,10 +12,13 @@ import pytest
 from starlette.testclient import TestClient
 
 import pyfront as pf
+from pyfront.browser_runtime import assets as runtime_assets
 from pyfront.browser_runtime.assets import PYODIDE_VERSION, resolve_pyodide_dir
 from pyfront.browser_runtime.client.vdom import RuntimeRenderer
 from pyfront.cli.main import main
 from pyfront.cli.templates import TEMPLATE_NAMES
+from pyfront.deps import resolver as deps_resolver
+from pyfront.deps.resolver import LockedPackage, PyFrontLock, write_lockfile
 
 
 def _write_temp_module(tmp_path: Path, name: str, code: str) -> Any:
@@ -103,10 +107,20 @@ def home():
         sys.modules.pop(mod_name, None)
 
 
+def _disable_pyodide_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _no_runtime(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr(runtime_assets, "resolve_pyodide_dir", _no_runtime)
+    monkeypatch.setattr(deps_resolver, "resolve_pyodide_dir", _no_runtime)
+    monkeypatch.setattr(sys.modules["pyfront.cli.main"], "resolve_pyodide_dir", _no_runtime)
+
+
 @pytest.mark.parametrize("template_name", TEMPLATE_NAMES)
 def test_cli_create_all_templates_and_check(
     tmp_path: Path, template_name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _disable_pyodide_runtime(monkeypatch)
     proj = tmp_path / f"demo_{template_name}"
     rc = main(["create", str(proj), "--template", template_name])
     assert rc == 0
@@ -122,7 +136,97 @@ def test_cli_create_all_templates_and_check(
     assert (proj / "assets").is_dir()
 
     monkeypatch.chdir(proj)
+    monkeypatch.delitem(sys.modules, "app", raising=False)
+    importlib.invalidate_caches()
     assert main(["check", "app:app"]) == 0
+
+
+def test_cli_check_dependency_free_vs_declared_and_lockfile_without_pyodide(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _disable_pyodide_runtime(monkeypatch)
+    proj = tmp_path / "dep_free_app"
+    assert main(["create", str(proj), "--template", "minimal"]) == 0
+    monkeypatch.chdir(proj)
+
+    def _run_check() -> tuple[int, str, str]:
+        monkeypatch.delitem(sys.modules, "app", raising=False)
+        importlib.invalidate_caches()
+        capsys.readouterr()
+        rc = main(["check", "app:app"])
+        captured = capsys.readouterr()
+        return rc, captured.out, captured.err
+
+    client_main = proj / "client" / "main.py"
+    orig_client = client_main.read_text(encoding="utf-8")
+
+    # Case A: stdlib imports remain allowed when no lockfile and dependencies = []
+    client_main.write_text(f"import json\nimport math\n{orig_client}", encoding="utf-8")
+    rc_a, _, err_a = _run_check()
+    assert rc_a == 0, err_a
+
+    # Case B: undeclared third-party imports remain rejected when dependencies = []
+    client_main.write_text(f"import fake_third_party_pkg\n{orig_client}", encoding="utf-8")
+    rc_b, _, err_b = _run_check()
+    assert rc_b == 1
+    assert "Undeclared third-party package 'fake_third_party_pkg'" in err_b
+
+    # Case C: malformed/invalid pyfront.toml still fails dependency config check
+    toml_path = proj / "pyfront.toml"
+    orig_toml = toml_path.read_text(encoding="utf-8")
+    toml_path.write_text('[runtime]\nengine = "react"\n', encoding="utf-8")
+    client_main.write_text(orig_client, encoding="utf-8")
+    rc_c, _, err_c = _run_check()
+    assert rc_c == 1
+    assert "Dependency check FAILED" in err_c
+
+    # Case D: non-empty [client].dependencies without lockfile still requires Pyodide assets
+    toml_path.write_text(
+        '[app]\nname = "dep_free_app"\n\n[client]\ndependencies = ["pydantic>=2.0"]\n',
+        encoding="utf-8",
+    )
+    rc_d, _, err_d = _run_check()
+    assert rc_d == 1
+    assert f"Pyodide {PYODIDE_VERSION} assets are required" in err_d
+
+    # Case E: existing valid pyfront.lock.json is loaded and enforced without Pyodide assets
+    toml_path.write_text(
+        orig_toml.replace("dependencies = []", 'dependencies = ["tinyfmt>=1.0"]'),
+        encoding="utf-8",
+    )
+    lock = PyFrontLock(
+        lock_version=1,
+        engine="pyodide",
+        pyodide_version=PYODIDE_VERSION,
+        python_version="3.14",
+        abi_version="cp314",
+        platform="emscripten_wasm32",
+        direct_dependencies=("tinyfmt>=1.0",),
+        preload=(),
+        packages={
+            "tinyfmt": LockedPackage(
+                name="tinyfmt",
+                version="1.2.0",
+                file_name="tinyfmt-1.2.0-py3-none-any.whl",
+                sha256="a" * 64,
+                depends=(),
+                imports=("tinyfmt",),
+                source="wheelhouse",
+            )
+        },
+    )
+    write_lockfile(lock, proj / "pyfront.lock.json")
+
+    client_main.write_text(f"import tinyfmt\n{orig_client}", encoding="utf-8")
+    rc_e1, _, err_e1 = _run_check()
+    assert rc_e1 == 0, err_e1
+
+    client_main.write_text(f"import other_undeclared_pkg\n{orig_client}", encoding="utf-8")
+    rc_e2, _, err_e2 = _run_check()
+    assert rc_e2 == 1
+    assert "Undeclared third-party package 'other_undeclared_pkg'" in err_e2
 
 
 @pytest.mark.runtime_assets

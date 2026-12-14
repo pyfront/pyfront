@@ -110,14 +110,15 @@ def _cmd_check(target: str) -> int:
             try:
                 cfg = load_pyfront_toml(Path(toml_p))
                 lfile = cfg.project_dir / "pyfront.lock.json"
-                lock = (
-                    load_lockfile(lfile)
-                    if lfile.is_file()
-                    else resolve_client_dependencies(
+                if lfile.is_file():
+                    allowed_pkgs = locked_import_names(load_lockfile(lfile))
+                elif cfg.client.dependencies:
+                    lock = resolve_client_dependencies(
                         cfg, pyodide_dir=getattr(app_obj, "pyodide_dir", None)
                     )
-                )
-                allowed_pkgs = locked_import_names(lock)
+                    allowed_pkgs = locked_import_names(lock)
+                else:
+                    allowed_pkgs = ()
             except Exception as exc:  # noqa: BLE001
                 print(f"Dependency check FAILED: {exc}", file=sys.stderr)
                 return 1
