@@ -58,7 +58,7 @@ Developers write normal Python components, reactive state, routers, forms, 2D dr
 
 ### 1. Install PyFront Locally and Fetch Self-Hosted Runtime Assets
 
-*(PyFront `0.1.0a0` is not yet published on PyPI. Install from this source repository or a locally built `.whl` / `.tar.gz` archive.)*
+*(PyFront `0.1.0a0` is not yet published on PyPI. Once published, install the canonical **`pyfront-web`** distribution via `pip install pyfront-web` / `uv pip install pyfront-web` while continuing to use `import pyfront` and the `pyfront` CLI. Currently, install from this source repository or a locally built `.whl` / `.tar.gz` archive.)*
 
 ```bash
 git clone https://github.com/pyfront/pyfront.git

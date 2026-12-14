@@ -109,7 +109,7 @@ pyfront/
 
 1. During framework build (`npm run build` in `packages/frontend`), Vite outputs deterministic hashed/manifested ESM assets into `packages/python/pyfront/assets/`.
 2. `pyproject.toml` includes `pyfront/assets/**` inside the built Python wheel.
-3. When a developer installs `pyfront` via `pip install pyfront` and runs `pyfront dev` or `uvicorn app:asgi`, Starlette serves the prebuilt assets from `importlib.resources` (`pyfront.assets`) under `/_pyfront/assets/`.
+3. When a developer installs `pyfront-web` via `pip install pyfront-web` (`import pyfront`) and runs `pyfront dev` or `uvicorn app:asgi`, Starlette serves the prebuilt assets from `importlib.resources` (`pyfront.assets`) under `/_pyfront/assets/`.
 4. Node.js is **only** required for PyFront framework contributors or Phase 3+ developers compiling custom TypeScript extensions.
 
 ---

@@ -54,6 +54,8 @@ jobs:
           uv run --with pip python -m pip download --prefer-binary "hatchling>=1.33.0,<2.0" -d "${RUNNER_TEMP}/ci-wheelhouse"
           uv build --wheel --sdist --out-dir dist
           uv run pytest tests/packaging/test_wheel_and_sdist.py -v
+          uvx twine check --strict dist/*
+          sha256sum dist/*
 
       - uses: actions/upload-artifact@v4
         with:
@@ -66,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: testpypi
-      url: https://test.pypi.org/p/pyfront
+      url: https://test.pypi.org/p/pyfront-web
     permissions:
       id-token: write
     steps:
@@ -74,7 +76,7 @@ jobs:
         with:
           name: pyfront-distributions
           path: dist
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
 
@@ -84,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/pyfront
+      url: https://pypi.org/p/pyfront-web
     permissions:
       id-token: write
     steps:
@@ -92,4 +94,4 @@ jobs:
         with:
           name: pyfront-distributions
           path: dist
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

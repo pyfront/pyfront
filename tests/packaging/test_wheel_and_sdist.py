@@ -171,14 +171,18 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
     assert len(wheels) == 1
     assert len(sdists) == 1
     wheel_path, sdist_path = wheels[0], sdists[0]
+    assert wheel_path.name == "pyfront_web-0.1.0a0-py3-none-any.whl"
+    assert sdist_path.name == "pyfront_web-0.1.0a0.tar.gz"
 
     # 1. Verify wheel contains runtime assets, bridge JS, 3D package, py.typed, and no dev leakage.
     with zipfile.ZipFile(wheel_path) as zf:
         names = zf.namelist()
         assert "pyfront/py.typed" in names
-        assert "pyfront-0.1.0a0.dist-info/licenses/LICENSE" in names
-        assert "pyfront-0.1.0a0.dist-info/licenses/THIRD_PARTY_NOTICES.md" in names
-        whl_meta = zf.read("pyfront-0.1.0a0.dist-info/METADATA").decode("utf-8")
+        assert "pyfront_web-0.1.0a0.dist-info/licenses/LICENSE" in names
+        assert "pyfront_web-0.1.0a0.dist-info/licenses/THIRD_PARTY_NOTICES.md" in names
+        whl_meta = zf.read("pyfront_web-0.1.0a0.dist-info/METADATA").decode("utf-8")
+        assert "Name: pyfront-web" in whl_meta
+        assert "Version: 0.1.0a0" in whl_meta
         assert "License-Expression: Apache-2.0" in whl_meta
         assert "Project-URL: Repository, https://github.com/pyfront/pyfront" in whl_meta
         assert "PyFront" in whl_meta
@@ -262,7 +266,9 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
             str(wheel_py),
             "-c",
             (
-                "import pathlib, pyfront, pyfront.graphics, pyfront.svg, pyfront.graphics3d; "
+                "import importlib.metadata as im, pathlib, pyfront, "
+                "pyfront.graphics, pyfront.svg, pyfront.graphics3d; "
+                "assert im.version('pyfront-web') == '0.1.0a0'; "
                 "print(pathlib.Path(pyfront.__file__).resolve())"
             ),
         ],
@@ -285,6 +291,7 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
     # Test onboarding flow strictly from isolated wheel installation.
     _run([pyfront_cli, "create", "demo-app", "--template", "minimal"], cwd=wheel_work, env=env)
     demo_dir = wheel_work / "demo-app"
+    assert '"pyfront-web>=0.1.0a0"' in (demo_dir / "pyproject.toml").read_text(encoding="utf-8")
     _run([pyfront_cli, "check", "app:app"], cwd=demo_dir, env=env)
     with _serve_isolated_app(wheel_py, demo_dir, env) as base_url:
         r_html = httpx.get(base_url, timeout=5.0)
@@ -314,7 +321,11 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
         [
             str(sdist_py),
             "-c",
-            "import pathlib, pyfront; print(pathlib.Path(pyfront.__file__).resolve())",
+            (
+                "import importlib.metadata as im, pathlib, pyfront; "
+                "assert im.version('pyfront-web') == '0.1.0a0'; "
+                "print(pathlib.Path(pyfront.__file__).resolve())"
+            ),
         ],
         cwd=sdist_work,
         env=_runtime_env(sdist_work),

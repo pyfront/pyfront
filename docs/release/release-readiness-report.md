@@ -106,3 +106,64 @@ Detailed matrix: [browser-compatibility.md](browser-compatibility.md).
      - **Option A:** Use a distinct, temporary TestPyPI distribution name and build test-only artifacts with that metadata while retaining the Python import package `pyfront`.
      - **Option B:** Skip TestPyPI if maintaining an identical production distribution name is more important, and proceed with production PyPI eligibility verification alongside existing local and CI packaging evidence (`test_wheel_and_sdist.py`).
   5. **Trusted Publisher & GitHub Environment Setup Required:** Configure Pending Trusted Publishers on TestPyPI (if using Option A) and PyPI (`owner: pyfront`, `repo: pyfront`, `workflow: release.yml`, environments `testpypi` / `pypi`), and add a manual required-reviewer approval rule to the GitHub `pypi` environment.
+
+---
+
+## K. J1 & J1.1 PyPI Publishing Preparation & Trusted Publishing Audit (`2026-12-14`, Commit `b2281db`)
+
+*(Preserves historical Sections A–J above.)*
+
+1. **TestPyPI Project-Name Conflict:** `https://test.pypi.org/pypi/pyfront/json` and `/simple/pyfront/` return **HTTP 200** (`DolphinDB`, `0.0.1`–`0.0.2`, `https://github.com/dolphindb/pyfront`). Publishing `pyfront` to TestPyPI is blocked on that separate index.
+2. **Production PyPI Name Policy & `py-front` Analysis (`pyfront` Unconfirmed / Likely Similarity Conflict):**
+   - `https://pypi.org/pypi/pyfront/json` and `/simple/pyfront/` return **HTTP 404** (no currently published `pyfront` project).
+   - Existing `py-front` on production PyPI: version `0.0.5` (`Elijah Wilson`, MIT, `"Simple API wrapper for Front."`, `https://github.com/tizz98/py-front`, last uploaded `2018-11-03T22:20:39.893861Z`).
+   - **PEP 503 vs Warehouse `ultranormalize_name`:** Under PEP 503 distribution normalization (`re.sub(r"[-_.]+", "-", name).lower()`), `pyfront` -> `pyfront` and `py-front` -> `py-front` (distinct). However, PyPI Warehouse enforces stricter anti-typosquatting similarity checks (`ultranormalize_name`: strips `.`, `_`, `-` and maps `o`/`O` -> `0`, `l`/`I` -> `1`), collapsing **both** `pyfront` and `py-front` to `pyfr0nt`. Because `py-front` is registered, registering `pyfront` on production PyPI is **likely to be rejected** with `HTTP 400 The name 'pyfront' is too similar to an existing project`, though neither rejection nor acceptance is guaranteed until PyPI evaluates registration or PyPI Support confirms under PEP 541.
+   - **Pending Trusted Publisher Limitations:** Pending publishers do **not** reserve a project name before the first successful upload, become invalidated if another account claims the name first, and do **not** bypass Warehouse's similarity, stdlib-conflict, or prohibited-name protections.
+3. **Ranked Permanent Distribution-Name Candidates (Preserving `PyFront` Brand & `import pyfront` Across TestPyPI + PyPI):**
+   - Candidates verified via live GET (`2026-12-14`) returning `HTTP 404` on PyPI JSON/Simple, TestPyPI JSON/Simple, and collapsed/hyphenated similarity variants (`pyfront<x>` / `py-front-<x>`):
+     1. `pyfront-web` *(recommended first alternative if `pyfront` is rejected by Warehouse similarity checks; clean web/Wasm framing, `404` on all probed endpoints)*
+     2. `pyfront-framework` *(explicit brand identity; `404` on all probed endpoints)*
+     3. `pyfront-ui` *(concise UI-framework identity; `404` on all probed endpoints)*
+     4. `pyfront-app` / `pyfront-core` *(both `404` on all probed endpoints)*
+   - *(Note: `HTTP 404` proves no live release exists; prohibited-word or deleted-name locks inside Warehouse can only be checked definitively during PyPI project registration.)*
+4. **Strategy Comparison (TestPyPI Temporary Name vs Production-Only):**
+   - **Strategy A (Temporary TestPyPI Name — Not Implemented):** Requires altering distribution name metadata during a test build while keeping import package `pyfront`; tests non-canonical metadata and does not resolve production `pyfront` eligibility. Choosing a single canonical distribution name (or resolving `pyfront` eligibility first) avoids divergent metadata across TestPyPI and PyPI.
+   - **Strategy B (Preserve `pyfront`, Skip TestPyPI Until Name Decision):** Preserves canonical `pyfront==0.1.0a0` metadata untouched, relies on isolated wheel/sdist installation tests (`tests/packaging/test_wheel_and_sdist.py`) and `uvx twine check --strict dist/*` (`PASSED`), and verifies production `pyfront` eligibility before human-approved publishing.
+5. **Independently Verified Existing `dist/` Artifacts (`hashlib.sha256` & `Get-FileHash`, Unmodified):**
+   - `dist/pyfront-0.1.0a0-py3-none-any.whl`: `290,162` B (`2026-12-14 22:34:43`), SHA-256 `f140b82ddea2813f9899de5d3a2af9d5d73dd2b7d693b6d65d6e60c454783364`
+   - `dist/pyfront-0.1.0a0.tar.gz`: `488,636` B (`2026-12-14 22:34:41`), SHA-256 `74cb3e39b6f89a719414b1d4eda8a9d54d8994d4a53c7622456fc7bf559e43a7`
+   - *(Correction note: an earlier draft report misprinted the trailing characters of the `.tar.gz` digest; both 64-hex digests above were independently recalculated and verified identically via Python `hashlib` and PowerShell `Get-FileHash`.)*
+6. **Trusted Publishing Workflow Audit & Hardening Recommendations (`.github/workflows/release.yml`):**
+   - Verified valid YAML, `workflow_dispatch`-only trigger, workflow-level `permissions: contents: read`, OIDC `id-token: write` scoped strictly to `publish-testpypi` (`environment: testpypi`, `repository-url: https://test.pypi.org/legacy/`) and `publish-pypi` (`environment: pypi`), `needs: build-distributions`, and automatic PEP 740 publish attestations via `pypa/gh-action-pypi-publish`.
+   - Recommended hardening patch (not applied in J1.1): pin `pypa/gh-action-pypi-publish` from mutable `@release/v1` to verified commit SHA `7245906fb61fa33a13554f9d5fb856fe61758086` (`v1.14.3`), and run `uvx twine check --strict dist/*` + SHA-256 logging on the exact `dist/*` files uploaded to `pyfront-distributions` inside `build-distributions`.
+7. **Exact Trusted Publisher & Human Approval Gate:**
+   - **GitHub Environments (`https://github.com/pyfront/pyfront/settings/environments`):** Create `pypi` (with **Required reviewers** and **`main`**-only deployment branch restriction) and `testpypi` (restrict to `main` if used). Remote GitHub Environment rules could **not** be verified locally (`gh` CLI is not installed).
+   - **PyPI Pending Publisher Fields:** Owner `pyfront`, Repository `pyfront`, Workflow `release.yml`, Environment `pypi`, Project Name *(decided canonical name: verify `pyfront` eligibility first or select e.g. `pyfront-web`)*.
+
+---
+
+## L. J1.2 Canonical Distribution Rename (`pyfront-web`) & Workflow Hardening (`2026-12-14`)
+
+*(Preserves historical Sections A–K above.)*
+
+1. **Canonical Identity Preserved:**
+   - Package-index distribution name: **`pyfront-web`** (`0.1.0a0`, `Apache-2.0`, `Requires-Python: >=3.11`).
+   - Python import namespace (`import pyfront`), CLI command (`pyfront`), product brand (`PyFront`), and GitHub repository (`https://github.com/pyfront/pyfront`) remain unchanged.
+2. **Metadata, Template & Workflow Updates:**
+   - Updated [pyproject.toml](../../pyproject.toml), [uv.lock](../../uv.lock) (`pyfront` -> `pyfront-web` only; zero dependency version changes), [templates.py](../../packages/python/pyfront/cli/templates.py), [test_wheel_and_sdist.py](../../tests/packaging/test_wheel_and_sdist.py), [README.md](../../README.md), [getting-started.md](../guides/getting-started.md), [overview.md](../architecture/overview.md), [CHANGELOG.md](../../CHANGELOG.md), and `docs/release/*`.
+   - Hardened [.github/workflows/release.yml](../../.github/workflows/release.yml): pinned `pypa/gh-action-pypi-publish` to commit SHA `7245906fb61fa33a13554f9d5fb856fe61758086` (`v1.14.3`), added `uvx twine check --strict dist/*` and `sha256sum dist/*` inside `build-distributions`, updated environment URLs to `/p/pyfront-web`, kept `workflow_dispatch` (`default: testpypi`), scoped `id-token: write` to publishing jobs, and kept `pypi` / `testpypi` environments separate.
+3. **New `pyfront-web` Artifacts Built Outside `dist/` (`pyfront_web-0.1.0a0-*`):**
+   - `pyfront_web-0.1.0a0-py3-none-any.whl`: **`290,284` B**, SHA-256 `df3e722a3da8de6f20380fe221bb7e293a9cff4f3bcc439bf4642a31edf90810` (`uvx twine check --strict` **PASSED**)
+   - `pyfront_web-0.1.0a0.tar.gz`: **`494,447` B**, SHA-256 `573d89ae7e67ec2e28f27b7035a739b99b16075bcba1e5ed717cf52847fe10ff` (`uvx twine check --strict` **PASSED**)
+   - Legacy pre-rename artifacts in `dist/` (`pyfront-0.1.0a0-*`) remain untouched (`do not publish`).
+4. **Full Local Verification Suite (`2026-12-14`):**
+   - `uv run ruff check packages tests examples` -> **Passed** (`All checks passed!`)
+   - `uv run pyright` -> **Passed** (`0 errors, 0 warnings, 0 informations`)
+   - JS bridge `node --check` (`6` files) -> **Passed**
+   - `uv run pyfront runtime verify` & `--three` -> **Passed** (`Pyodide 314.0.8` & `Three.js 0.187.0` SHA-256 OK)
+   - `npm --prefix packages/frontend run typecheck && npm --prefix packages/frontend test` -> **Passed** (`4 passed` in `2` files)
+   - `uv run pytest -v -m "not browser and not runtime_assets and not online"` -> **`73 passed, 44 deselected`** (`3.05s`)
+   - `uv run pytest -v -m "not online"` -> **`116 passed, 1 deselected`** (`694.73s`; includes `tests/packaging/test_wheel_and_sdist.py`, verifying isolated `pyfront_web` wheel/sdist installs, `importlib.metadata.version("pyfront-web") == "0.1.0a0"`, `import pyfront`, CLI, and 4 Chromium E2E apps). *(Note: `1` `@pytest.mark.online` test deselected locally; covered in CI `online-package-check`.)*
+5. **Registry & Future Trusted Publisher Values:**
+   - `https://pypi.org/pypi/pyfront-web/json`, `/simple/pyfront-web/`, `https://test.pypi.org/pypi/pyfront-web/json`, and `/simple/pyfront-web/` all returned **HTTP 404** (`2026-12-14`).
+   - Exact Pending Trusted Publisher values (for both TestPyPI and PyPI): Project **`pyfront-web`**, Owner **`pyfront`**, Repository **`pyfront`**, Workflow **`release.yml`**, Environments **`testpypi`** (optional/staging) and **`pypi`** (with **Required reviewers** + **`main`** branch restriction).

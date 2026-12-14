@@ -7,8 +7,10 @@
 
 ## Install & Fetch Self-Hosted Runtime
 
+> **Package Distribution vs. Import Namespace:** PyFront's package-index distribution name is **`pyfront-web`** (`pip install pyfront-web` / `uv pip install pyfront-web` once published), while the Python import namespace (`import pyfront`) and CLI command (`pyfront`) remain `pyfront`. *(Pre-PyPI alpha `0.1.0a0` can also be installed from source or a local `.whl`/`.tar.gz`.)*
+
 ```bash
-uv pip install pyfront
+uv pip install pyfront-web
 pyfront runtime fetch
 pyfront doctor
 ```

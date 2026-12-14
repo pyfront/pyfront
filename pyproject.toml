@@ -3,7 +3,7 @@ requires = ["hatchling>=1.33.0,<2.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "pyfront"
+name = "pyfront-web"
 version = "0.1.0a0"
 description = "Python-native full-stack frontend application framework executing client UI logic in browser WebAssembly (Pyodide) with native DOM, 2D Canvas/SVG, and 3D graphics."
 readme = "README.md"
