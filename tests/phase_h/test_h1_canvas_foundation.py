@@ -149,6 +149,7 @@ def test_reactive_layer_isolation_pointer_events_and_cleanup() -> None:
     assert renderer._canvas_targets == {}
 
 
+@pytest.mark.browser
 def test_h1_canvas_drawing_pixels_events_export_and_bulk_e2e(tmp_path: FsPath) -> None:
     if resolve_pyodide_dir() is None:
         pytest.skip("Self-hosted Pyodide runtime assets missing.")

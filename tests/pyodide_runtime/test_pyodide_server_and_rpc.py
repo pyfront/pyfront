@@ -59,6 +59,7 @@ def test_app_startup_rejects_boundary_violation(tmp_path: Path) -> None:
         _ = app.asgi_app
 
 
+@pytest.mark.runtime_assets
 def test_pyodide_bootstrap_bundle_and_mime_headers(tmp_path: Path) -> None:
     app = _make_pyodide_app(tmp_path)
     client = TestClient(app.asgi_app)

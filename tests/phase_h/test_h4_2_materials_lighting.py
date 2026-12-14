@@ -245,6 +245,7 @@ def test_h4_2_incremental_ops_and_no_redundant_emit() -> None:
     scope.dispose()
 
 
+@pytest.mark.browser
 def test_h4_2_material_lab_browser_e2e(tmp_path: Path) -> None:
     pw = pytest.importorskip("playwright.sync_api")
     assert cli_main(["check", "examples/3d-material-lab/app.py"]) == 0
@@ -405,6 +406,7 @@ def test_h4_2_material_lab_browser_e2e(tmp_path: Path) -> None:
         b.close()
 
 
+@pytest.mark.browser
 def test_h4_2_lighting_shadows_fog_browser_e2e(tmp_path: Path) -> None:
     pw = pytest.importorskip("playwright.sync_api")
     assert cli_main(["check", "examples/3d-lighting-studio/app.py"]) == 0

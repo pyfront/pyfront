@@ -18,6 +18,8 @@ import uvicorn
 
 from pyfront.browser_runtime.assets import resolve_pyodide_dir
 
+pytestmark = pytest.mark.browser
+
 
 @contextmanager
 def _serve_app(rel_path: str, mod_name: str, tmp_path: Path) -> Iterator[str]:

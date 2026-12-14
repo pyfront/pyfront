@@ -264,6 +264,7 @@ def test_svg_xml_export_import_and_security_sanitizer() -> None:
         SVG.from_svg(many_rects, max_elements=10)
 
 
+@pytest.mark.browser
 def test_h2_svg_chromium_e2e(tmp_path: FsPath) -> None:
     if resolve_pyodide_dir() is None:
         pytest.skip("Pyodide runtime assets missing.")

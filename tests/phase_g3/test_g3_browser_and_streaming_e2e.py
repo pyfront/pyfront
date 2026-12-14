@@ -19,6 +19,8 @@ import uvicorn
 from pyfront.browser_runtime.assets import resolve_pyodide_dir
 from pyfront.cli.profiler import profile_app
 
+pytestmark = pytest.mark.browser
+
 
 def _find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:

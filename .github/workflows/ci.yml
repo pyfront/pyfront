@@ -45,16 +45,8 @@ jobs:
       - name: Run Pyright static type checks
         run: uv run pyright
 
-      - name: Run non-browser Python & security tests
-        run: >-
-          uv run pytest -v
-          --ignore=tests/e2e
-          --ignore=tests/e2e_pyodide
-          --ignore=tests/packaging
-          --ignore=tests/phase_g3/test_cross_browser.py
-          --ignore=tests/phase_h/test_h1_cross_browser.py
-          --ignore=tests/phase_h/test_h2_cross_browser.py
-          -k "not browser_e2e and not _in_chromium and not online"
+      - name: Run core Python, security, AST boundary, and unit tests
+        run: uv run pytest -v -m "not browser and not runtime_assets and not online"
 
   frontend-legacy-archive:
     runs-on: ubuntu-latest
@@ -143,15 +135,27 @@ jobs:
           uv run pyfront runtime fetch --three --dest .pyfront/runtime/three/0.187.0
 
       - name: Verify runtime SHA-256 digests
+        shell: bash
         run: |
-          uv run pyfront runtime verify --dir .pyfront/runtime/pyodide/314.0.8
-          uv run pyfront runtime verify --three --dir .pyfront/runtime/three/0.187.0
+          uv run pyfront runtime verify --pyodide-dir .pyfront/runtime/pyodide/314.0.8
+          uv run pyfront runtime verify --three --three-dir .pyfront/runtime/three/0.187.0
 
       - name: Install Playwright Chromium browser
+        shell: bash
         run: uv run playwright install --with-deps chromium || uv run playwright install chromium
 
-      - name: Run full offline pytest + Chromium E2E regression suite
-        run: uv run pytest -v
+      - name: Prepare deterministic offline wheelhouse for packaging checks
+        shell: bash
+        run: |
+          uv export --frozen --no-dev --no-emit-project --output-file "${RUNNER_TEMP}/ci-reqs.txt"
+          uv run --with pip python -m pip download --prefer-binary -r "${RUNNER_TEMP}/ci-reqs.txt" -d "${RUNNER_TEMP}/ci-wheelhouse"
+          uv run --with pip python -m pip download --prefer-binary "hatchling>=1.33.0,<2.0" -d "${RUNNER_TEMP}/ci-wheelhouse"
+
+      - name: Run full offline, runtime-asset, and Chromium E2E regression suite
+        shell: bash
+        env:
+          PYFRONT_PACKAGING_WHEELHOUSE: ${{ runner.temp }}/ci-wheelhouse
+        run: uv run pytest -v -m "not online"
 
       - name: Upload failure diagnostics
         if: failure()
@@ -185,15 +189,23 @@ jobs:
         working-directory: packages/frontend
         run: npm ci && npm run build
 
-      - name: Cache self-hosted runtimes & install Chromium for packaging E2E
+      - name: Cache self-hosted runtimes, prepare wheelhouse, build distributions & verify installs
+        shell: bash
+        env:
+          PYFRONT_PYODIDE_DIR: ${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8
+          PYFRONT_THREE_DIR: ${{ github.workspace }}/.pyfront/runtime/three/0.187.0
+          PYFRONT_PACKAGING_WHEELHOUSE: ${{ runner.temp }}/ci-wheelhouse
         run: |
           uv sync --locked
           uv run pyfront runtime fetch --dest .pyfront/runtime/pyodide/314.0.8
           uv run pyfront runtime fetch --three --dest .pyfront/runtime/three/0.187.0
+          uv run pyfront runtime verify --pyodide-dir .pyfront/runtime/pyodide/314.0.8
+          uv run pyfront runtime verify --three --three-dir .pyfront/runtime/three/0.187.0
           uv run playwright install --with-deps chromium || uv run playwright install chromium
+          uv export --frozen --no-dev --no-emit-project --output-file "${RUNNER_TEMP}/ci-reqs.txt"
+          uv run --with pip python -m pip download --prefer-binary -r "${RUNNER_TEMP}/ci-reqs.txt" -d "${RUNNER_TEMP}/ci-wheelhouse"
+          uv run --with pip python -m pip download --prefer-binary "hatchling>=1.33.0,<2.0" -d "${RUNNER_TEMP}/ci-wheelhouse"
           uv build --wheel --sdist --out-dir dist
-          PYFRONT_PYODIDE_DIR="${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8" \
-          PYFRONT_THREE_DIR="${{ github.workspace }}/.pyfront/runtime/three/0.187.0" \
           uv run pytest tests/packaging/test_wheel_and_sdist.py -v
 
   online-package-check:

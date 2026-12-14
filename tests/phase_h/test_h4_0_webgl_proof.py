@@ -64,6 +64,7 @@ def _serve_py_app(app_obj: pf.App) -> Iterator[str]:
         t.join(timeout=5)
 
 
+@pytest.mark.runtime_assets
 def test_three_runtime_verify_and_tamper_rejection(tmp_path: Path) -> None:
     three_dir = resolve_three_dir()
     if three_dir is None:
@@ -170,6 +171,7 @@ def test_h4_0_python_scene_specs_and_incremental_patches() -> None:
         PerspectiveCamera(near=10, far=5)
 
 
+@pytest.mark.browser
 def test_h4_0_webgl_cube_render_resize_demand_and_cleanup_e2e(tmp_path: Path) -> None:
     if resolve_pyodide_dir() is None or resolve_three_dir() is None:
         pytest.skip("Pyodide or Three.js 0.187.0 runtime assets missing.")
@@ -430,6 +432,7 @@ def home() -> pf.VNode:
         sys.modules.pop("h4_0_cube_app", None)
 
 
+@pytest.mark.browser
 def test_h4_0_webgl_unavailable_fallback_e2e(tmp_path: Path) -> None:
     if resolve_pyodide_dir() is None or resolve_three_dir() is None:
         pytest.skip("Pyodide or Three.js 0.187.0 runtime assets missing.")

@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import httpx
+import pytest
 import uvicorn
 from playwright.sync_api import sync_playwright
 from starlette.testclient import TestClient
@@ -27,6 +28,7 @@ def test_unreferenced_server_secret_file_never_served_to_browser(tmp_path: Path)
     assert "server_db.py" not in bundle_text
 
 
+@pytest.mark.browser
 def test_xss_payloads_render_as_escaped_text_in_chromium(tmp_path: Path) -> None:
     client_py = tmp_path / "client.py"
     client_py.write_text(

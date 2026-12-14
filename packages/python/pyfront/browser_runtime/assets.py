@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import mimetypes
+import ntpath
 import os
 import shutil
 import tarfile
@@ -14,7 +15,7 @@ import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib import resources
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 PYODIDE_VERSION = "314.0.8"
@@ -107,6 +108,53 @@ def verify_pyodide_runtime(runtime_dir: Path) -> tuple[bool, list[str]]:
     return len(errors) == 0, errors
 
 
+_WIN_RESERVED_NAMES = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
+
+
+def _safe_tar_extract_target(
+    extract_dir: Path,
+    member_name: str,
+    *,
+    strip_package_prefix: bool = True,
+) -> tuple[str, Path] | None:
+    """Validate a POSIX tar entry and resolve its destination inside extract_dir."""
+    if not member_name or "\x00" in member_name or "\\" in member_name or ":" in member_name:
+        raise RuntimeError(f"Unsafe tar entry rejected: {member_name!r}")
+    drive, _ = ntpath.splitdrive(member_name)
+    if drive or member_name.startswith("/"):
+        raise RuntimeError(f"Unsafe tar entry rejected: {member_name!r}")
+
+    posix_rel = PurePosixPath(member_name)
+    if posix_rel.is_absolute() or ".." in posix_rel.parts:
+        raise RuntimeError(f"Unsafe tar entry rejected: {member_name!r}")
+
+    parts = [p for p in posix_rel.parts if p not in ("", ".")]
+    if strip_package_prefix and parts and parts[0] == "package":
+        parts = parts[1:]
+    if not parts:
+        return None
+
+    for part in parts:
+        if part.endswith((" ", ".")) or part.split(".", 1)[0].upper() in _WIN_RESERVED_NAMES:
+            raise RuntimeError(f"Unsafe tar entry rejected: {member_name!r}")
+
+    # Resolve root and target symmetrically so Windows 8.3 short paths (e.g. RUNNER~1) match.
+    extract_root = extract_dir.resolve()
+    dest_file = (extract_root / Path(*parts)).resolve()
+    if not dest_file.is_relative_to(extract_root):
+        raise RuntimeError(f"Tar path traversal rejected: {member_name!r}")
+    return "/".join(parts), dest_file
+
+
 def fetch_pyodide_runtime(
     *,
     dest: Path | None = None,
@@ -168,23 +216,16 @@ def fetch_pyodide_runtime(
                 )
             log("Tarball SHA-512 integrity verified.")
 
-        extract_dir = tmp_dir / "extracted"
+        extract_dir = (tmp_dir / "extracted").resolve()
         extract_dir.mkdir(parents=True, exist_ok=True)
         with tarfile.open(archive_path, "r:gz") as tf:
             for member in tf.getmembers():
                 if not member.isfile():
                     continue
-                rel = Path(member.name)
-                if rel.is_absolute() or ".." in rel.parts:
-                    raise RuntimeError(f"Unsafe tar entry rejected: {member.name!r}")
-                parts = rel.parts
-                if parts and parts[0] == "package":
-                    parts = parts[1:]
-                if not parts:
+                resolved_target = _safe_tar_extract_target(extract_dir, member.name)
+                if resolved_target is None:
                     continue
-                dest_file = (extract_dir / Path(*parts)).resolve()
-                if not dest_file.is_relative_to(extract_dir):
-                    raise RuntimeError(f"Tar path traversal rejected: {member.name!r}")
+                _, dest_file = resolved_target
                 dest_file.parent.mkdir(parents=True, exist_ok=True)
                 src_f = tf.extractfile(member)
                 if src_f is not None:
@@ -345,25 +386,19 @@ def fetch_three_runtime(
                 )
             log("Three.js tarball SHA-512 integrity verified.")
 
-        extract_dir = tmp_dir / "extracted"
+        extract_dir = (tmp_dir / "extracted").resolve()
         extract_dir.mkdir(parents=True, exist_ok=True)
         wanted = set(THREE_FILE_SHA256)
         with tarfile.open(archive_path, "r:gz") as tf:
             for member in tf.getmembers():
                 if not member.isfile():
                     continue
-                rel = Path(member.name)
-                if rel.is_absolute() or ".." in rel.parts:
-                    raise RuntimeError(f"Unsafe tar entry rejected: {member.name!r}")
-                parts = rel.parts[1:] if rel.parts and rel.parts[0] == "package" else rel.parts
-                if not parts:
+                resolved_target = _safe_tar_extract_target(extract_dir, member.name)
+                if resolved_target is None:
                     continue
-                rel_posix = "/".join(parts)
+                rel_posix, dest_file = resolved_target
                 if rel_posix not in wanted:
                     continue
-                dest_file = (extract_dir / Path(*parts)).resolve()
-                if not dest_file.is_relative_to(extract_dir):
-                    raise RuntimeError(f"Tar path traversal rejected: {member.name!r}")
                 dest_file.parent.mkdir(parents=True, exist_ok=True)
                 src_f = tf.extractfile(member)
                 if src_f is not None:

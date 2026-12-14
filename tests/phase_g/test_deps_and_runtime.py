@@ -114,6 +114,7 @@ engine = "react"
         load_pyfront_toml(bad_engine)
 
 
+@pytest.mark.runtime_assets
 def test_pyodide_lock_resolution_and_native_wheel_rejection(tmp_path: Path) -> None:
     toml_path = tmp_path / "pyfront.toml"
     toml_path.write_text(
@@ -161,6 +162,7 @@ dependencies = ["pydantic>=2.0,<3.0"]
         resolve_client_dependencies(load_pyfront_toml(native_toml), wheelhouse_dir=bad_wh)
 
 
+@pytest.mark.runtime_assets
 def test_offline_wheel_cli_fetch_verify_and_boundary_enforcement(tmp_path: Path) -> None:
     wh = tmp_path / "wheelhouse"
     _make_wheel(wh, name="tinyfmt", version="1.2.0")
@@ -239,6 +241,7 @@ dependencies = ["tinyfmt>=1.0"]
         collect_client_bundle(client_undeclared, allowed_packages=locked_import_names(lock))
 
 
+@pytest.mark.browser
 def test_browser_pyodide_loads_cached_wheel_and_uses_warm_snapshot_cache(tmp_path: Path) -> None:
     wh = tmp_path / "wheelhouse"
     _make_wheel(

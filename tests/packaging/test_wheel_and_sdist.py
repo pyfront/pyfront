@@ -21,6 +21,8 @@ from playwright.sync_api import sync_playwright
 
 from pyfront.browser_runtime.assets import resolve_pyodide_dir, resolve_three_dir
 
+pytestmark = pytest.mark.browser
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -66,6 +68,21 @@ def _run(
             f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
         )
     return proc
+
+
+def _dist_build_and_install_modes() -> tuple[list[str], list[str], dict[str, str]]:
+    """Return (build_flags, install_flags, extra_env) for offline, wheelhouse, or online CI."""
+    wh = os.environ.get("PYFRONT_PACKAGING_WHEELHOUSE", "").strip()
+    if wh:
+        wh_path = str(Path(wh).resolve())
+        return (
+            ["--offline", "--no-cache"],
+            ["--offline", "--no-cache", "--no-index", "--find-links", wh_path],
+            {"UV_FIND_LINKS": wh_path, "UV_NO_INDEX": "1", "UV_NO_CACHE": "1"},
+        )
+    if os.environ.get("PYFRONT_PACKAGING_ALLOW_ONLINE") == "1":
+        return ([], [], {})
+    return (["--offline"], ["--offline"], {})
 
 
 def _runtime_env(work_dir: Path) -> dict[str, str]:
@@ -134,6 +151,7 @@ def _serve_isolated_app(
 
 def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) -> None:
     dist_dir = tmp_path / "dist"
+    build_flags, install_flags, uv_extra_env = _dist_build_and_install_modes()
     _run(
         [
             "uv",
@@ -142,9 +160,10 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
             "--sdist",
             "--out-dir",
             str(dist_dir),
-            "--offline",
+            *build_flags,
         ],
         cwd=REPO_ROOT,
+        env=uv_extra_env,
     )
 
     wheels = list(dist_dir.glob("*.whl"))
@@ -229,11 +248,12 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
             "install",
             "--python",
             str(wheel_py),
-            "--offline",
+            *install_flags,
             "--no-build-isolation",
             str(wheel_path),
         ],
         cwd=wheel_work,
+        env=uv_extra_env,
     )
 
     env = _runtime_env(wheel_work)
@@ -284,10 +304,11 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
             "install",
             "--python",
             str(sdist_py),
-            "--offline",
+            *install_flags,
             str(sdist_path),
         ],
         cwd=sdist_work,
+        env=uv_extra_env,
     )
     sdist_loc = _run(
         [

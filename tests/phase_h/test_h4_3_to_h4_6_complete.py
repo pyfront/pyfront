@@ -228,6 +228,7 @@ def test_h4_6_animation_and_instanced_mesh_unit() -> None:
     assert len(payload) == 2000 * 64 + 2000 * 12
 
 
+@pytest.mark.browser
 def test_h4_3_to_h4_6_interactive_playground_browser_e2e(tmp_path: Path) -> None:
     pw = pytest.importorskip("playwright.sync_api")
     assert cli_main(["check", "examples/3d-interactive-playground/app.py"]) == 0
@@ -360,6 +361,7 @@ def test_h4_3_to_h4_6_interactive_playground_browser_e2e(tmp_path: Path) -> None
         b.close()
 
 
+@pytest.mark.browser
 def test_h4_5_http_served_assets_glb_and_texture_browser_e2e(tmp_path: Path) -> None:
     pw = pytest.importorskip("playwright.sync_api")
     assets_dir = tmp_path / "assets"

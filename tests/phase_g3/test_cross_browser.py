@@ -24,6 +24,8 @@ import uvicorn
 import pyfront as pf
 from pyfront.browser_runtime.assets import resolve_pyodide_dir
 
+pytestmark = pytest.mark.browser
+
 
 def _build_demo_app() -> pf.App:
     app = pf.App(title="PyFront Cross-Browser Check")

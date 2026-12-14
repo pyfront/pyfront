@@ -136,5 +136,7 @@ extraPaths = ["packages/python", "examples/multipage-app/client"]
 testpaths = ["tests"]
 pythonpath = ["packages/python"]
 markers = [
+    "browser: browser E2E tests requiring Playwright Chromium and runtime assets",
+    "runtime_assets: tests requiring self-hosted Pyodide 314.0.8 or Three.js 0.187.0 assets",
     "online: network-dependent package fetch tests requiring PYFRONT_RUN_ONLINE_PACKAGE_TEST=1",
 ]

@@ -20,6 +20,8 @@ import uvicorn
 
 from pyfront.browser_runtime.assets import resolve_pyodide_dir
 
+pytestmark = pytest.mark.browser
+
 
 @contextmanager
 def _serve_canvas_example(tmp_path: Path) -> Iterator[str]:

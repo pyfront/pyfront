@@ -125,6 +125,7 @@ def test_cli_create_all_templates_and_check(
     assert main(["check", "app:app"]) == 0
 
 
+@pytest.mark.runtime_assets
 def test_cli_doctor_reports_real_ok_and_missing_cache_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -290,6 +291,7 @@ def test_pyodide_version_constant() -> None:
     assert PYODIDE_VERSION == "314.0.8"
 
 
+@pytest.mark.runtime_assets
 def test_offline_lock_resolution_for_ecosystem_packages(tmp_path: Path) -> None:
     from pyfront.deps.config import load_pyfront_toml
     from pyfront.deps.resolver import resolve_client_dependencies

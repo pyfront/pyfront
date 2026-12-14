@@ -16,6 +16,7 @@ import typing
 from pathlib import Path
 
 import httpx
+import pytest
 import uvicorn
 from playwright.sync_api import sync_playwright
 
@@ -58,6 +59,7 @@ def _shared_python_compat_probe() -> dict[str, bool]:
     }
 
 
+@pytest.mark.browser
 def test_host_cpython_and_browser_pyodide_compatibility_parity(tmp_path: Path) -> None:
     host_results = _shared_python_compat_probe()
     assert all(host_results.values()), host_results

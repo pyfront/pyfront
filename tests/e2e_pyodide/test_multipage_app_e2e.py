@@ -14,6 +14,8 @@ import pytest
 import uvicorn
 from playwright.sync_api import Page, expect, sync_playwright
 
+pytestmark = pytest.mark.browser
+
 
 def _load_multipage_app():
     app_dir = Path(__file__).resolve().parents[2] / "examples" / "multipage-app"

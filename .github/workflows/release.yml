@@ -37,14 +37,22 @@ jobs:
         run: npm ci && npm run build
 
       - name: Build verified wheel and source distribution
+        shell: bash
+        env:
+          PYFRONT_PYODIDE_DIR: ${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8
+          PYFRONT_THREE_DIR: ${{ github.workspace }}/.pyfront/runtime/three/0.187.0
+          PYFRONT_PACKAGING_WHEELHOUSE: ${{ runner.temp }}/ci-wheelhouse
         run: |
           uv sync --locked
           uv run pyfront runtime fetch --dest .pyfront/runtime/pyodide/314.0.8
           uv run pyfront runtime fetch --three --dest .pyfront/runtime/three/0.187.0
+          uv run pyfront runtime verify --pyodide-dir .pyfront/runtime/pyodide/314.0.8
+          uv run pyfront runtime verify --three --three-dir .pyfront/runtime/three/0.187.0
           uv run playwright install --with-deps chromium || uv run playwright install chromium
+          uv export --frozen --no-dev --no-emit-project --output-file "${RUNNER_TEMP}/ci-reqs.txt"
+          uv run --with pip python -m pip download --prefer-binary -r "${RUNNER_TEMP}/ci-reqs.txt" -d "${RUNNER_TEMP}/ci-wheelhouse"
+          uv run --with pip python -m pip download --prefer-binary "hatchling>=1.33.0,<2.0" -d "${RUNNER_TEMP}/ci-wheelhouse"
           uv build --wheel --sdist --out-dir dist
-          PYFRONT_PYODIDE_DIR="${{ github.workspace }}/.pyfront/runtime/pyodide/314.0.8" \
-          PYFRONT_THREE_DIR="${{ github.workspace }}/.pyfront/runtime/three/0.187.0" \
           uv run pytest tests/packaging/test_wheel_and_sdist.py -v
 
       - uses: actions/upload-artifact@v4

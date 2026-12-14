@@ -242,6 +242,7 @@ def test_geometry_validation_binary_buffer_shared_refs_and_disposal() -> None:
     scope.dispose()
 
 
+@pytest.mark.browser
 def test_h4_1_scene_graph_example_e2e(tmp_path: Path) -> None:
     if resolve_pyodide_dir() is None or resolve_three_dir() is None:
         pytest.skip("Pyodide or Three.js 0.187.0 runtime assets missing.")
