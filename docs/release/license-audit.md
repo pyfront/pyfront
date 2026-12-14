@@ -36,7 +36,7 @@
 | **PyYAML** | `6.0.4` | **MIT** | PyPI (`Ingy döt Net`, `Kirill Simonov`) | `uvicorn[standard]` extra (not vendored) | Permissive MIT. |
 | **watchfiles** | `1.3.0` | **MIT** | PyPI (`Samuel Colvin`) | `uvicorn[standard]` extra (not vendored) | Permissive MIT. |
 | **websockets** | `17.4` | **BSD-3-Clause** | PyPI (`Aymeric Augustin and contributors`) | `uvicorn[standard]` extra (not vendored) | Permissive BSD-3-Clause. |
-| **uvloop** *(POSIX only)* | `0.24.0` (`uv.lock`) | **NEEDS REVIEW** (not installed on Windows `.venv`; upstream license not stored inside `uv.lock`) | `uv.lock` (`sys_platform != 'win32'`) | Runtime transitive on Linux/macOS (not vendored) | Verify `.dist-info/METADATA` on Linux CI (`python-core-matrix`) before relying on upstream notice claims. |
+| **uvloop** *(POSIX only)* | `0.24.0` (`uv.lock`) | **Apache-2.0 OR MIT** *(dual-licensed; `License: MIT License`, Apache-2.0 & MIT classifiers + `LICENSE-APACHE`/`LICENSE-MIT` in `.dist-info/licenses/`)* | PyPI `uvloop-0.24.0-cp314-cp314-manylinux2014_x86_64...whl` (`Copyright (C) 2016-present the uvloop authors and contributors`) | Runtime transitive on Linux/macOS (not vendored) | Verified in J0 (`2026-12-14`); permissive dual license compatible with `Apache-2.0`. |
 
 ### B. Build-Only & Development-Only Python Dependencies (`[build-system]`, `[dependency-groups] dev`)
 

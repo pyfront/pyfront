@@ -59,3 +59,17 @@ git remote add origin https://github.com/pyfront/pyfront.git
 git remote -v
 git push -u origin main
 ```
+
+---
+
+## 4. J0 Post-Push Reconciliation (`2026-12-14`, Commit `5fb58ed`)
+
+*(Preserves Section 1–3 pre-publication checklist above.)*
+
+- **GitHub Push & CI Verification (`DONE`):** Pushed `6fa1dd7` -> `40720e1` -> `5fb58ed` to `https://github.com/pyfront/pyfront.git` (`main`) plus official Wiki (`https://github.com/pyfront/pyfront/wiki`); all 11 CI jobs (`python-core-matrix` Ubuntu/Windows/macOS × `3.11`/`3.14`, `browser-e2e-chromium` Ubuntu/Windows, `packaging-wheel-and-sdist`, `online-package-check`, `frontend-legacy-archive`) reported passing.
+- **Item #6 Resolved (`DONE`):** Live `uvx pip-audit` (`0` vulnerabilities across 13 runtime + 14 dev packages, including POSIX `uvloop==0.24.0`) and `npm --prefix packages/frontend audit` (`0` vulnerabilities across 128 entries) executed on `2026-12-14`.
+- **Item #7 Resolved (`DONE`):** Verified `uvloop==0.24.0` manylinux wheel `.dist-info/licenses/` -> dual `Apache-2.0 OR MIT`, updated `THIRD_PARTY_NOTICES.md` and `license-audit.md`.
+- **Remaining PyPI / TestPyPI Distribution Status:**
+  - **TestPyPI (`BLOCKED` for `pyfront`):** `test.pypi.org/pypi/pyfront/json` returns **HTTP 200** (`DolphinDB`, `0.0.1`–`0.0.2`), blocking `pyfront` on TestPyPI only.
+  - **Production PyPI (`NEEDS VERIFICATION` — eligibility unconfirmed):** TestPyPI is a separate index and does **not** automatically reserve `pyfront` on production PyPI (`pypi.org/pypi/pyfront/json` -> `HTTP 404`). Production PyPI has `py-front` (`HTTP 200`); under PEP 503 (`pyfront` -> `pyfront`, `py-front` -> `py-front`), they are distinct, though PyPI's additional similarity/typosquatting checks leave production `pyfront` eligibility unconfirmed until checked directly on PyPI or confirmed by PyPI Support.
+  - **TestPyPI Options:** Either (**A**) use a distinct temporary TestPyPI distribution name on test-only artifacts while preserving import package `pyfront`, or (**B**) skip TestPyPI to keep an identical distribution name and proceed with production PyPI eligibility verification + existing local/CI packaging evidence. Trusted Publishing (`testpypi` / `pypi` GitHub Environments + Pending Publishers) awaits owner setup.

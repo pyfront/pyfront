@@ -104,4 +104,4 @@ Installed automatically from PyPI by `pip` or `uv` (not vendored inside PyFront'
 | **watchfiles** *(extra)* | `1.3.0` | `MIT` | Copyright (c) 2017-present Samuel Colvin |
 | **websockets** *(extra)* | `17.4` | `BSD-3-Clause` | Copyright (c) Aymeric Augustin and contributors |
 | **colorama** *(Windows)* | `0.4.6` | `BSD-3-Clause` | Copyright (c) 2010 Jonathan Hartley |
-| **uvloop** *(POSIX extra)* | `0.24.0` | *NEEDS REVIEW* (POSIX-only; not installed on Windows `.venv`) | Verify `.dist-info` metadata on Linux/macOS before redistributing bundles with `uvloop`. |
+| **uvloop** *(POSIX only extra)* | `0.24.0` | `Apache-2.0 OR MIT` | Copyright (C) 2016-present the uvloop authors and contributors (`uvloop-0.24.0` `.dist-info/licenses/LICENSE-APACHE` & `LICENSE-MIT`; POSIX-only via `uvicorn[standard]`, not vendored in PyFront wheel/sdist). |

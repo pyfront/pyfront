@@ -37,3 +37,19 @@
 ## 3. Clean-State Verification Verdict
 
 No **Critical**, **High**, or unresolved **Medium** code-level vulnerabilities were found within inspected PyFront server, session, sanitizer, or asset-verification paths. Release of `0.1.0a0` is acceptable as an alpha framework provided documentation continues to state clearly that client Python bundles are public browser code and production apps must configure explicit `allowed_origins` and run `debug=False`.
+
+---
+
+## 4. J0 Live Dependency Vulnerability Audit (`2026-12-14`, Commit `5fb58ed`)
+
+Live online vulnerability scans were executed without upgrading or modifying `uv.lock` or `package-lock.json`:
+
+1. **Python Runtime Dependencies (`uvx pip-audit`, 13 packages across Windows & POSIX markers stripped):**
+   - Audited: `anyio==4.16.0`, `click==8.5.1`, `h11==0.16.0`, `httptools==0.9.0`, `idna==3.22`, `python-dotenv==1.2.4`, `pyyaml==6.0.4`, `starlette==1.10.0`, `typing-extensions==4.16.0`, `uvicorn==0.56.0`, `uvloop==0.24.0`, `watchfiles==1.3.0`, `websockets==17.4`.
+   - Result: **0 known vulnerabilities** (`vulnerable=0`, exit `0`).
+2. **Python All Dependency Groups (`uvx pip-audit`, 27 packages: runtime + `dev`):**
+   - Additionally audited dev-only packages: `certifi==2026.11.20`, `colorama==0.4.6`, `greenlet==3.5.6`, `httpcore==1.0.9`, `httpx==0.29.0`, `iniconfig==2.3.1`, `nodeenv==1.12.0`, `packaging==26.4`, `playwright==1.66.0`, `pluggy==1.7.0`, `pygments==2.21.0`, `pyright==1.1.414`, `pytest==9.2.0`, `ruff==0.17.7`.
+   - Result: **0 known vulnerabilities** (`vulnerable=0`, exit `0`).
+3. **Legacy Frontend JavaScript (`npm --prefix packages/frontend audit`):**
+   - Audited `128` lockfile entries (`prod: 5` including archived `solid-js@1.9.20`; `dev: 124` including `vite@8.4.2`, `vitest@5.1.2`, `typescript@5.9.3`, `vite-plugin-solid@2.11.17`, `happy-dom@21.0.4`).
+   - Result: **`found 0 vulnerabilities`** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`, exit `0`).

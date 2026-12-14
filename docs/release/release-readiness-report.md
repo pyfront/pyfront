@@ -88,3 +88,21 @@ Detailed matrix: [browser-compatibility.md](browser-compatibility.md).
 2. Trigger `.github/workflows/release.yml` via GitHub Actions **`workflow_dispatch`** with `target = testpypi`.
 3. Verify fresh installation from TestPyPI in a clean environment (`pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ pyfront==0.1.0a0`).
 4. Create and push tag `v0.1.0a0` / GitHub Release, then manually dispatch `.github/workflows/release.yml` with `target = pypi` (or upload verified `dist/*` from CI artifacts after approval).
+
+---
+
+## J. J0 Final Alpha Audit & TestPyPI Readiness (`2026-12-14`, Commit `5fb58ed`)
+
+*(Preserves pre-publication Sections A–I above as historical context.)*
+
+### Updated Release Verdicts
+- **GitHub Source & Wiki (`0.1.0a0`, `5fb58ed`): `PASS`** — Public repo, official Wiki, Apache-2.0 licensing, and all 11 GitHub Actions CI jobs (including macOS `3.11`/`3.14` core, Ubuntu/Windows Chromium E2E, packaging, and live online Pyodide validation) have passed. (Note: Safari/WebKit browser E2E and physical mobile hardware remain untested.)
+- **Package Security, Licensing & Fresh Build (`0.1.0a0`): `PASS`** — Live `pip-audit` (`0` CVEs across `13` runtime + `14` dev packages, including POSIX `uvloop==0.24.0`), live `npm audit` (`0` vulnerabilities across `128` entries), `uvloop 0.24.0` verified dual-licensed `Apache-2.0 OR MIT`, fresh `.whl` (`290,162` B) & `.tar.gz` (`488,636` B) inspected clean, and `tests/packaging/test_wheel_and_sdist.py` **PASSED** (`1 passed in 76.95s`).
+- **TestPyPI (`name = "pyfront"`): `BLOCKED`** | **Production PyPI (`name = "pyfront"`): `NEEDS VERIFICATION`** —
+  1. **TestPyPI Ownership Conflict (`BLOCKED` for `pyfront`):** `https://test.pypi.org/pypi/pyfront/json` returns **HTTP 200** (`author: DolphinDB`, `https://github.com/dolphindb/pyfront`, versions `0.0.1` and `0.0.2`). `pyfront` is already owned by DolphinDB on TestPyPI, so publishing `pyfront` directly to TestPyPI cannot succeed.
+  2. **Index Independence:** TestPyPI is a separate package-index instance. Ownership of `pyfront` on TestPyPI does **not** automatically reserve or block `pyfront` on production PyPI.
+  3. **Production PyPI Similarity Check (`NEEDS VERIFICATION` — NOT claimed unavailable):** `https://pypi.org/pypi/pyfront/json` and `/simple/pyfront/` return **HTTP 404** (no existing `pyfront` release). Production PyPI contains `py-front` (`author: Elijah Wilson`, `MIT`, FrontApp API wrapper). Under **PEP 503 normalization** (`pyfront` -> `pyfront`; `py-front` -> `py-front`), these two names are **not** identical; however, PyPI applies additional server-side name-similarity and typosquatting checks, so production `pyfront` publication eligibility remains **unconfirmed** until PyPI explicitly accepts/rejects registration (or PyPI Support confirms). Do not assume `pyfront` is unavailable on production PyPI without registry/Support confirmation.
+  4. **Acceptable TestPyPI Strategies (do not alter production `[project].name` or `0.1.0a0` prematurely):**
+     - **Option A:** Use a distinct, temporary TestPyPI distribution name and build test-only artifacts with that metadata while retaining the Python import package `pyfront`.
+     - **Option B:** Skip TestPyPI if maintaining an identical production distribution name is more important, and proceed with production PyPI eligibility verification alongside existing local and CI packaging evidence (`test_wheel_and_sdist.py`).
+  5. **Trusted Publisher & GitHub Environment Setup Required:** Configure Pending Trusted Publishers on TestPyPI (if using Option A) and PyPI (`owner: pyfront`, `repo: pyfront`, `workflow: release.yml`, environments `testpypi` / `pypi`), and add a manual required-reviewer approval rule to the GitHub `pypi` environment.
