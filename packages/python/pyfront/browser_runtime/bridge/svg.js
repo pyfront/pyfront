@@ -128,6 +128,7 @@ export function attachSvg(mountEl, rootVdomId, treePayload, forwardSvgEvent) {
 
   let pendingMoveEv = null;
   let moveRafId = 0;
+  let disposed = false;
 
   const toSvgCoords = (clientX, clientY) => {
     try {
@@ -192,6 +193,23 @@ export function attachSvg(mountEl, rootVdomId, treePayload, forwardSvgEvent) {
     }
   };
 
+  const scheduleMoveFlush = () => {
+    if (disposed || moveRafId || !pendingMoveEv) return;
+    moveRafId = requestAnimationFrame(() => {
+      moveRafId = 0;
+      if (disposed || !pendingMoveEv) return;
+      const now = performance.now();
+      if (throttleMs > 0 && now - lastMoveSent < throttleMs) {
+        scheduleMoveFlush();
+        return;
+      }
+      const nextEv = pendingMoveEv;
+      pendingMoveEv = null;
+      lastMoveSent = now;
+      emitPointer("pointermove", nextEv);
+    });
+  };
+
   let pointerDownActive = false;
   let pointerCaptured = false;
   let pointerDownX = 0;
@@ -235,18 +253,7 @@ export function attachSvg(mountEl, rootVdomId, treePayload, forwardSvgEvent) {
       }
     }
     pendingMoveEv = ev;
-    if (moveRafId) return;
-    moveRafId = requestAnimationFrame(() => {
-      moveRafId = 0;
-      const now = performance.now();
-      if (throttleMs > 0 && now - lastMoveSent < throttleMs) return;
-      if (pendingMoveEv) {
-        const nextEv = pendingMoveEv;
-        pendingMoveEv = null;
-        lastMoveSent = now;
-        emitPointer("pointermove", nextEv);
-      }
-    });
+    scheduleMoveFlush();
   };
   const onPointerOver = (ev) => {
     const related = ev.relatedTarget?.closest?.("[data-pf-svg-id]");
@@ -446,7 +453,12 @@ export function attachSvg(mountEl, rootVdomId, treePayload, forwardSvgEvent) {
   };
 
   const dispose = () => {
-    if (moveRafId) cancelAnimationFrame(moveRafId);
+    disposed = true;
+    pendingMoveEv = null;
+    if (moveRafId) {
+      cancelAnimationFrame(moveRafId);
+      moveRafId = 0;
+    }
     tweenRunner.dispose();
     tweenState.clear();
     svgRoot.removeEventListener("click", onClick);

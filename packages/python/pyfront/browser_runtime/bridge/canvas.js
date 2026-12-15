@@ -266,6 +266,7 @@ export function attachCanvas(canvasEl, nodeId, forwardEvent) {
   let lastMoveSent = 0;
   let pendingMoveEv = null;
   let moveRafId = 0;
+  let disposed = false;
 
   const applyCmdOverrides = (cmd) => {
     const ov = activeTweens.get(cmd.id);
@@ -333,6 +334,24 @@ export function attachCanvas(canvasEl, nodeId, forwardEvent) {
     }
   };
 
+  const scheduleMoveFlush = () => {
+    if (disposed || moveRafId || !pendingMoveEv) return;
+    moveRafId = requestAnimationFrame(() => {
+      moveRafId = 0;
+      if (disposed || !pendingMoveEv) return;
+      const throttle = lastPayload?.throttle_ms ?? 16;
+      const now = performance.now();
+      if (throttle > 0 && now - lastMoveSent < throttle) {
+        scheduleMoveFlush();
+        return;
+      }
+      const nextEv = pendingMoveEv;
+      pendingMoveEv = null;
+      lastMoveSent = now;
+      emitPointer("pointermove", nextEv);
+    });
+  };
+
   canvasEl.tabIndex = 0;
   canvasEl.style.touchAction = "none";
 
@@ -343,19 +362,7 @@ export function attachCanvas(canvasEl, nodeId, forwardEvent) {
   };
   const onPointerMove = (ev) => {
     pendingMoveEv = ev;
-    if (moveRafId) return;
-    moveRafId = requestAnimationFrame(() => {
-      moveRafId = 0;
-      const throttle = lastPayload?.throttle_ms ?? 16;
-      const now = performance.now();
-      if (throttle > 0 && now - lastMoveSent < throttle) return;
-      if (pendingMoveEv) {
-        const nextEv = pendingMoveEv;
-        pendingMoveEv = null;
-        lastMoveSent = now;
-        emitPointer("pointermove", nextEv);
-      }
-    });
+    scheduleMoveFlush();
   };
   const onPointerUp = (ev) => {
     flushPendingMove();
@@ -534,7 +541,12 @@ export function attachCanvas(canvasEl, nodeId, forwardEvent) {
     canvasEl.toDataURL(mimeType, quality);
 
   const dispose = () => {
-    if (moveRafId) cancelAnimationFrame(moveRafId);
+    disposed = true;
+    pendingMoveEv = null;
+    if (moveRafId) {
+      cancelAnimationFrame(moveRafId);
+      moveRafId = 0;
+    }
     tweenRunner.dispose();
     activeTweens.clear();
     canvasEl.removeEventListener("pointerdown", onPointerDown);

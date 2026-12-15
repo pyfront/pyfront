@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import socket
 import sys
 import threading
@@ -122,6 +123,16 @@ def test_h3_graphics_playground_chromium_e2e(tmp_path: Path) -> None:
 
         # 2. Switch to SVG surface -> surgical select + overlay handles + drag + resize + animate
         page.get_by_test_id("btn-focus-svg").click()
+        page.wait_for_function(
+            "() => document.querySelector('[data-testid=\"pg-status\"]')"
+            "?.textContent.includes('Active=svg')",
+            timeout=5000,
+        )
+        status_before = page.get_by_test_id("pg-status").text_content() or ""
+        undo_match = re.search(r"Undo=(\d+)", status_before)
+        assert undo_match is not None, f"Missing Undo count in status: {status_before!r}"
+        svg_undo_after = int(undo_match.group(1)) + 1
+
         page.evaluate("() => { window.__pgSvgRect = document.querySelector('#pg-s-rect'); }")
         sbox = page.locator("#pg-s-rect").bounding_box()
         assert sbox is not None
@@ -131,6 +142,14 @@ def test_h3_graphics_playground_chromium_e2e(tmp_path: Path) -> None:
         page.mouse.move(sbox["x"] + 70, sbox["y"] + 55)
         page.mouse.up()
         page.wait_for_selector("svg.pf-svg [data-pf-handle='se']", timeout=5000)
+        page.wait_for_function(
+            """([expectedUndo]) => {
+                const text = document.querySelector('[data-testid="pg-status"]')?.textContent || '';
+                return text.includes('SVGSel=1') && text.includes(`Undo=${expectedUndo}`);
+            }""",
+            arg=[svg_undo_after],
+            timeout=5000,
+        )
         moved = page.evaluate(
             """() => ({
                 sameRef: window.__pgSvgRect === document.querySelector('#pg-s-rect'),
@@ -279,3 +298,232 @@ def test_h3_vector_editor_edge_and_mobile(tmp_path: Path) -> None:
                 _run_vector_editor_flow(be, base_url, context_kwargs={})
             finally:
                 be.close()
+
+
+def test_h3_live_drag_throttled_pointermove_flushes_without_pointerup(tmp_path: Path) -> None:
+    """Verify throttled pointermove reschedules during live drags (SVG + Canvas)."""
+    if resolve_pyodide_dir() is None:
+        pytest.skip("Pyodide runtime assets missing.")
+    pw = pytest.importorskip("playwright.sync_api")
+
+    with (
+        _serve_app("examples/graphics-playground/app.py", "h3_throttle_reg", tmp_path) as base_url,
+        pw.sync_playwright() as p,
+    ):
+        b = p.chromium.launch(headless=True)
+        ctx = b.new_context()
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        page.goto(base_url, wait_until="domcontentloaded")
+        page.wait_for_function(
+            "() => window.__PYFRONT_RUNTIME__?.lifecycle === 'ready'",
+            timeout=40000,
+        )
+        page.wait_for_selector("svg.pf-svg #pg-s-rect", timeout=15000)
+        page.wait_for_selector("[data-testid='pg-canvas']", timeout=15000)
+
+        # 1. Deterministic bridge-level verification across both SVG and Canvas:
+        #    hover sets lastMoveSent, throttled drag moves coalesce to latest, and
+        #    delivery completes without pointerup and without an unbounded rAF loop.
+        bridge_res = page.evaluate(
+            """async () => {
+                const { attachSvg, disposeSvg } = await import('/_pyfront/bridge/svg.js');
+                const { attachCanvas, disposeCanvas } = await import('/_pyfront/bridge/canvas.js');
+
+                const origRaf = window.requestAnimationFrame.bind(window);
+                let activeRafCalls = 0;
+                window.requestAnimationFrame = (cb) => {
+                    activeRafCalls += 1;
+                    return origRaf(cb);
+                };
+
+                try {
+                    // --- SVG bridge test ---
+                    const svgHost = document.createElement('div');
+                    document.body.appendChild(svgHost);
+                    const svgMoves = [];
+                    attachSvg(
+                        svgHost,
+                        '__reg_svg__',
+                        {
+                            throttle_ms: 80,
+                            root: {
+                                id: 'r_svg',
+                                tag: 'svg',
+                                attrs: { width: '200', height: '100', viewBox: '0 0 200 100' },
+                                children: [
+                                    {
+                                        id: 'r_box',
+                                        tag: 'rect',
+                                        attrs: { x: '10', y: '10', width: '50', height: '40' },
+                                        children: [],
+                                    },
+                                ],
+                            },
+                        },
+                        (_vid, ev) => {
+                            if (ev.name === 'pointermove') svgMoves.push(ev.client_x);
+                        },
+                    );
+                    const svgEl = svgHost.querySelector('svg');
+                    const rectEl = svgHost.querySelector('rect');
+                    rectEl.dispatchEvent(
+                        new PointerEvent('pointermove', { bubbles: true, clientX: 20, clientY: 20 })
+                    );
+                    await new Promise((r) => setTimeout(r, 40));
+                    // Inside 80ms throttle window: dispatch pointerdown + two throttled moves
+                    rectEl.dispatchEvent(
+                        new PointerEvent('pointerdown', {
+                            bubbles: true, button: 0, buttons: 1, clientX: 20, clientY: 20,
+                        })
+                    );
+                    svgEl.dispatchEvent(
+                        new PointerEvent('pointermove', {
+                            bubbles: true, buttons: 1, clientX: 35, clientY: 25,
+                        })
+                    );
+                    svgEl.dispatchEvent(
+                        new PointerEvent('pointermove', {
+                            bubbles: true, buttons: 1, clientX: 75, clientY: 45,
+                        })
+                    );
+                    const svgDuringThrottle = svgMoves.slice();
+                    await new Promise((r) => setTimeout(r, 140));
+                    const svgAfterWait = svgMoves.slice();
+                    const rafAtRest = activeRafCalls;
+                    await new Promise((r) => setTimeout(r, 60));
+                    const rafLater = activeRafCalls;
+                    disposeSvg('__reg_svg__');
+                    svgHost.remove();
+
+                    // --- Canvas bridge test ---
+                    const canvasEl = document.createElement('canvas');
+                    document.body.appendChild(canvasEl);
+                    const canvasMoves = [];
+                    const canvasCtrl = attachCanvas(canvasEl, '__reg_cvs__', (_nid, ev) => {
+                        if (ev.name === 'pointermove') canvasMoves.push(ev.x);
+                    });
+                    canvasCtrl.render({
+                        width: 200,
+                        height: 100,
+                        throttle_ms: 80,
+                        viewport: { zoom: 1, pan_x: 0, pan_y: 0 },
+                        layers: [],
+                    });
+                    const crect = canvasEl.getBoundingClientRect();
+                    canvasEl.dispatchEvent(
+                        new PointerEvent('pointermove', {
+                            bubbles: true, clientX: crect.left + 20, clientY: crect.top + 20,
+                        })
+                    );
+                    await new Promise((r) => setTimeout(r, 40));
+                    canvasEl.dispatchEvent(
+                        new PointerEvent('pointerdown', {
+                            bubbles: true,
+                            button: 0,
+                            buttons: 1,
+                            clientX: crect.left + 20,
+                            clientY: crect.top + 20,
+                        })
+                    );
+                    canvasEl.dispatchEvent(
+                        new PointerEvent('pointermove', {
+                            bubbles: true,
+                            buttons: 1,
+                            clientX: crect.left + 35,
+                            clientY: crect.top + 25,
+                        })
+                    );
+                    canvasEl.dispatchEvent(
+                        new PointerEvent('pointermove', {
+                            bubbles: true,
+                            buttons: 1,
+                            clientX: crect.left + 85,
+                            clientY: crect.top + 45,
+                        })
+                    );
+                    const canvasDuringThrottle = canvasMoves.slice();
+                    await new Promise((r) => setTimeout(r, 140));
+                    const canvasAfterWait = canvasMoves.slice();
+                    const canvasRafAtRest = activeRafCalls;
+                    await new Promise((r) => setTimeout(r, 60));
+                    const canvasRafLater = activeRafCalls;
+                    disposeCanvas('__reg_cvs__');
+                    canvasEl.remove();
+
+                    return {
+                        svgDuringThrottle,
+                        svgAfterWait,
+                        svgIdleStop: rafAtRest === rafLater,
+                        canvasDuringThrottle,
+                        canvasAfterWait,
+                        canvasIdleStop: canvasRafAtRest === canvasRafLater,
+                    };
+                } finally {
+                    window.requestAnimationFrame = origRaf;
+                }
+            }"""
+        )
+        assert bridge_res["svgDuringThrottle"] == [20]
+        assert bridge_res["svgAfterWait"] == [20, 75]
+        assert bridge_res["svgIdleStop"] is True
+        assert bridge_res["canvasDuringThrottle"] == [20]
+        assert bridge_res["canvasAfterWait"] == [20, 85]
+        assert bridge_res["canvasIdleStop"] is True
+
+        # 2. Live app held-down drag without pointerup on SVG surface:
+        #    hover triggers lastMoveSent, drag move fires immediately inside 16ms throttle,
+        #    mouse remains held down, and #pg-s-rect still moves live in DOM.
+        page.get_by_test_id("btn-focus-svg").click()
+        page.wait_for_function(
+            "() => document.querySelector('[data-testid=\"pg-status\"]')"
+            "?.textContent.includes('Active=svg')",
+            timeout=5000,
+        )
+        sbox = page.locator("#pg-s-rect").bounding_box()
+        assert sbox is not None
+        page.mouse.move(sbox["x"] + 30, sbox["y"] + 30)
+        page.mouse.down()
+        page.mouse.move(sbox["x"] + 70, sbox["y"] + 55)
+        # Do NOT call mouse.up() yet — live move must arrive without waiting for pointerup
+        page.wait_for_function(
+            "() => Number(document.querySelector('#pg-s-rect')?.getAttribute('x')) > 60",
+            timeout=5000,
+        )
+        page.mouse.up()
+
+        # 3. Live app held-down drag without pointerup on Canvas surface:
+        page.get_by_test_id("btn-focus-canvas").click()
+        page.wait_for_function(
+            "() => document.querySelector('[data-testid=\"pg-status\"]')"
+            "?.textContent.includes('Active=canvas')",
+            timeout=5000,
+        )
+        cbox = page.get_by_test_id("pg-canvas").bounding_box()
+        assert cbox is not None
+        # Initial pg-c-rect is (40..160, 40..120). Point (185, 95) is empty dark background.
+        page.mouse.move(cbox["x"] + 90, cbox["y"] + 80)
+        page.mouse.down()
+        page.mouse.move(cbox["x"] + 150, cbox["y"] + 110)
+        # Without mouse.up(), Canvas rect shifts +60px right so (185, 95) becomes violet (#8B5CF6)
+        page.wait_for_function(
+            """() => {
+                const cvs = document.querySelector('[data-testid="pg-canvas"]');
+                if (!cvs) return false;
+                const dpr = cvs.width / 460;
+                const ctx2d = cvs.getContext('2d');
+                if (!ctx2d) return false;
+                const px = ctx2d.getImageData(
+                    Math.round(185 * dpr), Math.round(95 * dpr), 1, 1
+                ).data;
+                return px[0] > 110 && px[2] > 200;
+            }""",
+            timeout=5000,
+        )
+        page.mouse.up()
+        assert errors == []
+        ctx.close()
+        b.close()
