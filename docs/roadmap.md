@@ -10,7 +10,7 @@ PyFront is built vertically in functional, tested milestones. No milestone is ma
 - **Phase D (Working Core):** Implemented `browser_runtime/`, static AST boundary guard, self-hosted `.wasm`/`.mjs` serving, Version 2 WS RPC, 11 core `VNode` components, and `examples/hello-world-py/`.
 
 ## Phase E: Distribution, Startup Hardening & Legacy Archival *(Completed)*
-- `pyfront runtime fetch|verify|status` with SHA-512/SHA-256 verification and zero-npm wheel installs (`dist/pyfront-0.1.0a0-py3-none-any.whl`).
+- `pyfront runtime fetch|verify|status` with SHA-512/SHA-256 verification and zero-npm wheel installs (originally validated under `0.1.0a0`; canonical distribution now `pyfront-web`).
 - Clean outside-repository `.whl` installation test verified in Chromium (`python 3.11`).
 - Recursive client import discovery (`collect_client_bundle`) with cycle/missing-module detection and server isolation.
 - Startup optimization reducing Cold TTI (`6,100 ms -> 5,360 ms`) and Warm TTI (`5,630 ms -> 4,161 ms`).
@@ -35,8 +35,10 @@ PyFront is built vertically in functional, tested milestones. No milestone is ma
 - **Remaining Follow-up (H4.7 Showcase Polish / Future WebGPU):** Additional showcase polish (Product Configurator, dedicated Interactive Scene templates) and future WebGPU progressive renderer backend behind existing Python scene APIs.
 - **Bundle Guarantee:** Three.js `0.187.0` stays outside the core wheel (`pyfront runtime fetch --three`) and lazy-loads only when `View3D` mounts.
 
-## Phase J — Developer Ecosystem *(Planned)*
-- **Focus:** Component authoring toolkit, plugin system, CLI upgrades (`pyfront build`, `pyfront start`), profiler/devtools, custom theme authoring, backend/framework integrations, deployment tooling, and runnable example gallery.
+## Phase J — Distribution Hardening & Developer Ecosystem *(In Progress — Release Infrastructure Complete; Ecosystem Tooling Planned)*
+- **Completed (J0–J1.2 Distribution & Release Hardening):** Adopted Apache License 2.0 (`LICENSE`, `THIRD_PARTY_NOTICES.md`), established canonical distribution name `pyfront-web` (`import pyfront` and `pyfront` CLI unchanged), completed live `pip-audit`/`npm audit` and `uvloop` license checks, and hardened OIDC Trusted Publishing in [.github/workflows/release.yml](../.github/workflows/release.yml).
+- **Planned:** Component authoring toolkit, plugin system, production build/serve CLI upgrades (`pyfront build`, `pyfront start`), profiler/devtools UI, custom theme authoring, backend/framework integrations, deployment adapters, and runnable example gallery.
 
-## Phase K — Public Stable Release *(Planned)*
-- **Exit Criteria:** Verified packaging & supported Python version matrix; Windows/Linux/macOS + modern desktop/mobile browser test passes; stable versioned APIs; full security review; migration guides; published reproducible benchmarks; semantic versioning, contribution guidelines, and license/attribution audit.
+## Phase K — Automatic Provisioning Complete; Stable `1.0` Criteria Ongoing
+- **Completed (K1.1–K1.3.2 Provisioning, CLI & CI Hardening through `61e19c1`):** Cross-process file locking (`pyfront.provisioning`), atomic runtime/wheel/lockfile caches, AST `Three.js` auto-detection, `pyfront setup` CLI, automatic first-run provisioning in `pyfront dev` (`--offline`/`--no-auto-setup`/`--locked`/`--frozen`), upgraded read-only `pyfront doctor`, official brand logos & repository banner (`docs/assets/brand/`), live online isolated-wheel verification, and CI-safe brand asset tests.
+- **Remaining Stable `1.0` Exit Criteria (Pre-Beta/GA):** Multi-OS Safari/WebKit browser E2E & physical mobile device coverage; stable versioned API freeze; multi-worker `SessionStore` backends; SSR/SSG story; published cross-platform reproducible benchmarks.

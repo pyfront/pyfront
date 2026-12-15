@@ -8,7 +8,7 @@
 
 # PyFront Documentation Index
 
-Complete documentation map for **PyFront `0.1.0a0` (Alpha)** (`Apache-2.0`).
+Complete documentation map for **PyFront `0.1.0a1` (Alpha)** (`Apache-2.0`).
 
 > **Current Architecture vs Legacy Notes:** PyFront's default runtime executes Python UI code in browser WebAssembly (**Pyodide `314.0.8`** inside a Web Worker) paired with a minimal internal JS DOM/Canvas/SVG/WebGL bridge. Phase 1 SolidJS architecture specs ([overview.md](architecture/overview.md), [component-model.md](architecture/component-model.md)) are retained for historical reference alongside [legacy-solidjs.md](architecture/legacy-solidjs.md).
 

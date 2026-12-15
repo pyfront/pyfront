@@ -2,7 +2,7 @@
 
 ## Supported Versions (`Alpha`)
 
-PyFront is currently in pre-1.0 **alpha (`0.1.0a0`)**. Security fixes target the latest alpha release on `main`.
+PyFront is currently in pre-1.0 **alpha (`0.1.0a1`)**. Security fixes target the latest alpha release on `main`.
 
 ## Security Architecture Summary
 
@@ -15,6 +15,6 @@ PyFront is currently in pre-1.0 **alpha (`0.1.0a0`)**. Security fixes target the
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-1. Once `https://github.com/pyfront/pyfront` is populated and **GitHub Private Vulnerability Reporting** is confirmed enabled by the repository owner (**Security -> Advisories -> Report a vulnerability**), use that private advisory workflow. (It is not yet verified active while the remote repository is unpushed.)
+1. Report vulnerabilities privately on `https://github.com/pyfront/pyfront` via **GitHub Private Vulnerability Reporting** (**Security -> Advisories -> Report a vulnerability**, once confirmed enabled by the repository owner).
 2. Include reproduction steps, affected PyFront version (`pyfront info`), component (`server`, `ws`, `client_bundle`, `assets3d`, `deps`), and proof-of-concept details.
 3. Maintainers aim to acknowledge private reports promptly, avoid public disclosure of unpatched details, secrets, or session tokens, and publish verified fixes in [CHANGELOG.md](CHANGELOG.md).

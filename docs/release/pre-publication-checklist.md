@@ -74,3 +74,15 @@ git push -u origin main
   - **Production PyPI (`NEEDS VERIFICATION` — eligibility unconfirmed):** TestPyPI is a separate index and does **not** automatically reserve `pyfront` on production PyPI (`pypi.org/pypi/pyfront/json` -> `HTTP 404`). Production PyPI has `py-front` (`HTTP 200`); under PEP 503 (`pyfront` -> `pyfront`, `py-front` -> `py-front`), they are distinct, though PyPI's additional similarity/typosquatting checks leave production `pyfront` eligibility unconfirmed until checked directly on PyPI or confirmed by PyPI Support.
   - **TestPyPI Options:** Either (**A**) use a distinct temporary TestPyPI distribution name on test-only artifacts while preserving import package `pyfront`, or (**B**) skip TestPyPI to keep an identical distribution name and proceed with production PyPI eligibility verification + existing local/CI packaging evidence. Trusted Publishing (`testpypi` / `pypi` GitHub Environments + Pending Publishers) awaits owner setup.
 - **J1.2 Canonical Distribution Update (`2026-12-14`):** Adopted **`pyfront-web`** as the canonical distribution name across TestPyPI and PyPI (`import pyfront`, CLI `pyfront`, and version `0.1.0a0` preserved), pinned `pypa/gh-action-pypi-publish` in `release.yml` to commit SHA `7245906fb61fa33a13554f9d5fb856fe61758086` (`v1.14.3`), added `uvx twine check --strict dist/*` + `sha256sum dist/*`, and updated environment URLs to `/p/pyfront-web`. Remaining external action: create Pending Trusted Publishers (`pyfront-web`) on TestPyPI & PyPI and configure GitHub `testpypi` & protected `pypi` environments.
+
+---
+
+## 5. Phase L Release Preparation (`0.1.0a1`, Base Commit `61e19c1`, `2026-12-15`)
+
+- **Version Synchronization (`DONE` locally):** Updated `pyproject.toml`, `uv.lock` (`pyfront-web` only; dependencies unchanged), `pyfront.__version__`, `cli/templates.py`, tests, and current docs/issue template from `0.1.0a0` to `0.1.0a1` so TestPyPI and production PyPI publish aligned artifacts containing Phase K (`b307213`) and banner/CI fixes (`61e19c1`).
+- **Release Workflow & Clean Packaging (`DONE` locally):** Preserved hardened OIDC [release.yml](../../.github/workflows/release.yml) unchanged; verified clean isolated `0.1.0a1` wheel/sdist build, `uvx --offline twine check --strict`, exclusion of `experiments/`, `pyfront_brand_assets/`, `.env`, `.venv/`, and local caches, and inclusion of `pyfront/assets/`, `bridge/`, `provisioning/`, `graphics3d/`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
+- **Remaining External / Manual Actions (`BLOCKED` on user approval & GitHub/PyPI UI):**
+  1. Commit and push Phase L `0.1.0a1` updates to `main` and confirm [ci.yml](../../.github/workflows/ci.yml) passes.
+  2. Verify GitHub `testpypi` / `pypi` (with Required Reviewers) Environments and corresponding Trusted Publishers for `pyfront-web` on TestPyPI & PyPI.
+  3. Upload `docs/assets/brand/pyfront-repo-banner.png` in GitHub **Settings -> General -> Social preview**.
+  4. Manually dispatch [release.yml](../../.github/workflows/release.yml) with `target=testpypi`, verify clean TestPyPI install (`0.1.0a1`), then approve/publish `target=pypi` and push tag `v0.1.0a1`.

@@ -118,7 +118,7 @@ from pyfront.reactive.signals import (
 from pyfront.server.session import EventContext, Session
 from pyfront.styling.theme import Theme
 
-__version__ = "0.1.0a0"
+__version__ = "0.1.0a1"
 
 __all__ = [
     "__version__",

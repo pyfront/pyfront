@@ -167,3 +167,20 @@ Detailed matrix: [browser-compatibility.md](browser-compatibility.md).
 5. **Registry & Future Trusted Publisher Values:**
    - `https://pypi.org/pypi/pyfront-web/json`, `/simple/pyfront-web/`, `https://test.pypi.org/pypi/pyfront-web/json`, and `/simple/pyfront-web/` all returned **HTTP 404** (`2026-12-14`).
    - Exact Pending Trusted Publisher values (for both TestPyPI and PyPI): Project **`pyfront-web`**, Owner **`pyfront`**, Repository **`pyfront`**, Workflow **`release.yml`**, Environments **`testpypi`** (optional/staging) and **`pypi`** (with **Required reviewers** + **`main`** branch restriction).
+
+---
+
+## M. Phase L Alpha Release Preparation (`0.1.0a1`, Base Commit `61e19c1`, `2026-12-15`)
+
+*(Preserves historical `0.1.0a0` Sections A–L above.)*
+
+1. **Why Version Synchronized to `0.1.0a1`:**
+   - Commits `b307213` (Phase K automatic provisioning engine, `pyfront setup`, atomic caches/locks, CLI improvements, transparent brand logos) and `61e19c1` (official `docs/assets/brand/pyfront-repo-banner.png` in `README.md` and CI-safe canonical SHA-256 brand asset verification) landed on `main` after the `0.1.0a0` distribution baseline (`0d4530c`).
+   - Synchronized [pyproject.toml](../../pyproject.toml), [__init__.py](../../packages/python/pyfront/__init__.py), [uv.lock](../../uv.lock) (`pyfront-web` entry only), [templates.py](../../packages/python/pyfront/cli/templates.py), tests, and user-facing docs cleanly to **`0.1.0a1`** so the next TestPyPI and production PyPI releases ship identical artifacts without colliding with or diverging from `0.1.0a0`.
+2. **Release Workflow Audit ([.github/workflows/release.yml](../../.github/workflows/release.yml)):**
+   - Verified `workflow_dispatch`-only trigger (`target`: `'testpypi'` | `'pypi'`, default `'testpypi'`), workflow-level `permissions: contents: read`, frontend ESM build (`npm ci && npm run build`), verified self-hosted runtime fetches + SHA-256 checks, `uv build --wheel --sdist --out-dir dist`, isolated wheel/sdist test (`tests/packaging/test_wheel_and_sdist.py`), `uvx twine check --strict dist/*`, `sha256sum dist/*`, scoped `id-token: write` on `publish-testpypi` (`environment: testpypi`) and `publish-pypi` (`environment: pypi`), and commit-SHA pinned `pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086` (`v1.14.3`). No workflow security changes were needed or applied.
+   - Note: Because [release.yml](../../.github/workflows/release.yml) uses manual `workflow_dispatch`, Git tag parity (`v0.1.0a1` after release approval) is manual rather than tag-triggered.
+3. **Outstanding Manual GitHub & Release Gates:**
+   - Verify/confirm `testpypi` (`main` branch rule) and `pypi` (`main` branch rule + **Required reviewers**) GitHub Environments, plus matching Trusted Publishers (`pyfront-web`) on TestPyPI and production PyPI (not verifiable locally without network/API calls).
+   - Upload `docs/assets/brand/pyfront-repo-banner.png` manually under GitHub **Settings -> General -> Social preview**.
+   - Commit and push Phase L `0.1.0a1` synchronization to `main` once approved, confirm `ci.yml` passes, then dispatch `release.yml` with `target = testpypi` before `target = pypi` and tag `v0.1.0a1`.

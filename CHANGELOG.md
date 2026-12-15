@@ -2,6 +2,26 @@
 
 All notable changes to PyFront are documented in this file.
 
+## [0.1.0a1] — Alpha Release Preparation (Automatic Provisioning & UX Hardening)
+
+> **Release Status:** Prepared at baseline commit `61e19c1` (plus `0.1.0a1` version/docs synchronization). Not yet published to TestPyPI or production PyPI.
+
+### Highlights Since `0.1.0a0`
+- **Phase K — Automatic Dependency Provisioning (`b307213`):**
+  - Added the self-contained provisioning engine (`pyfront.provisioning`) with AST-based `Three.js` usage detection (`detect.py`), cross-process file locking (`locks.py`), atomic temporary staging/backup cache swaps (`assets.py`, `deps/cache.py`, `deps/resolver.py`), and read-only `[server].dependencies` diagnostics (`host.py`).
+  - Added `pyfront setup` (`--all`, `--with-three`, `--project`, `--offline`, `--locked`, `--frozen`, `--force`, `--yes`, `--json`) and upgraded `pyfront dev` with automatic first-run provisioning plus `--offline`, `--no-auto-setup`, `--locked`, `--frozen`, `--with-three`, and `--yes`.
+  - Upgraded `pyfront doctor` to read-only check runtime checksums, lockfile drift, host dependencies, and client/server boundaries cleanly without downloading or mutating project files.
+  - Updated starter project templates (`pyfront.cli.templates`, targeting `pyfront-web>=0.1.0a1`) and onboarding guides to document automatic first-run provisioning and offline workflows.
+  - Added the four transparent official PyFront PNG logos under `docs/assets/brand/` (strictly excluded from built `.whl` distributions).
+- **Live Provisioning Gate & Brand Integration (`61e19c1`):**
+  - Integrated the official PyFront repository banner (`docs/assets/brand/pyfront-repo-banner.png`) into `README.md`.
+  - Verified live isolated-wheel provisioning against `registry.npmjs.org` (`pyodide==314.0.8`, `three==0.187.0`) and `cdn.jsdelivr.net` (`packaging==26.1`), warm-cache fast checks, offline zero-network behavior, and isolated ASGI `/_pyfront/health`.
+  - Updated `test_brand_assets_copied_faithfully_and_excluded_from_wheel` to validate canonical `docs/assets/brand/` SHA-256 digests cleanly without requiring untracked local `pyfront_brand_assets/`.
+- **Phase J & Version Synchronization (`0.1.0a1`):**
+  - Builds on the J0–J1.2 canonical distribution identity (`pyfront-web`, `Apache-2.0`, hardened `.github/workflows/release.yml` OIDC Trusted Publishing with commit-SHA pinned `pypa/gh-action-pypi-publish`).
+  - Synchronized package metadata (`pyproject.toml`, `uv.lock`, `pyfront.__version__`, templates, docs, and tests) to `0.1.0a1` to preserve clean TestPyPI/PyPI release parity after `0.1.0a0`.
+  - **Outstanding External Actions:** Confirm TestPyPI `testpypi` and protected `pypi` GitHub Environments + Pending Trusted Publishers (`pyfront-web`), upload `docs/assets/brand/pyfront-repo-banner.png` as GitHub Social Preview, and manually dispatch `.github/workflows/release.yml`.
+
 ## [0.1.0a0] — Alpha Baseline (Pre-PyPI)
 
 > **Release Status:** Source tree, wheel, and sdist build cleanly under **Apache License 2.0 (`Apache-2.0`)**. Not yet published to PyPI or TestPyPI.

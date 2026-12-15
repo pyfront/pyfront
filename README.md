@@ -2,8 +2,8 @@
   <img src="docs/assets/brand/pyfront-repo-banner.png" alt="PyFront - Python-native Frontend Framework" width="100%">
 </p>
 
-> **Project Status: Alpha (`0.1.0a0` — Not Yet Published on PyPI)**\
-> PyFront is under active early development (`Development Status :: 3 - Alpha`, licensed under **Apache License 2.0**). Public APIs may evolve before `1.0`, PyPI distribution is not live yet (install locally from source or built distributions below), and macOS/Safari WebKit and physical mobile hardware remain untested.
+> **Project Status: Alpha (`0.1.0a1` — Pre-Release Preparation)**\
+> PyFront is under active early development (`Development Status :: 3 - Alpha`, licensed under **Apache License 2.0**). Public APIs may evolve before `1.0`, production PyPI distribution is not published yet (install locally from source, built wheels, or TestPyPI once released), and macOS/Safari WebKit and physical mobile hardware remain untested.
 
 **PyFront** is a Python-native full-stack frontend and graphics application framework where **Python executes frontend application logic in the browser** via WebAssembly (**Pyodide 314.0.8** inside a dedicated Web Worker), while the browser handles native DOM updates, styling, Canvas/SVG 2D graphics, and hardware-accelerated WebGL 3D rendering through a minimal internal JavaScript bridge.
 
@@ -55,12 +55,12 @@ Developers write normal Python components, reactive state, routers, forms, 2D dr
 ## Installation & Quickstart
 
 ### Prerequisites
-- **Python `>=3.11`** (`3.11` and `3.14` tested on Windows 11)
+- **Python `>=3.11`** (`3.11` and `3.14` verified on Windows, Linux, and macOS CI for core suites; browser E2E tested on Chromium Windows/Ubuntu)
 - A modern desktop browser with WebAssembly, Web Workers, and IndexedDB
 
 ### 1. Install PyFront Locally
 
-*(PyFront `0.1.0a0` is currently pre-release alpha. Install from TestPyPI / built `.whl` / source repository with `pip` or `uv`:)*
+*(PyFront `0.1.0a1` is currently pre-release alpha. Install from TestPyPI / built `.whl` / source repository with `pip` or `uv`:)*
 
 ```bash
 git clone https://github.com/pyfront/pyfront.git
@@ -191,8 +191,8 @@ Benchmarks below reflect single-environment measurements on Windows 11 (`CPython
 
 ## Current Limitations & Alpha Compatibility
 
-- **Alpha Stability:** APIs across UI, 2D graphics, and 3D graphics are pre-1.0 (`0.1.0a0`) and may change before `1.0`.
-- **Browser & OS Support:** Verified primarily on Windows 11 (`Python 3.14.9`, plus offline unit subset on `Python 3.11.15`) using Headless Chromium, Windows Chrome, Windows Edge, headless Firefox Marionette, and Pixel 7 mobile emulation; core pure-Python tests passed under WSL2 Linux. **macOS, Safari/WebKit, and physical mobile devices have not yet been tested.**
+- **Alpha Stability:** APIs across UI, 2D graphics, and 3D graphics are pre-1.0 (`0.1.0a1`) and may change before `1.0`.
+- **Browser & OS Support:** Verified on Windows 11 (`Python 3.14.9`, plus offline unit subset on `Python 3.11.15`) using Headless Chromium, Windows Chrome, Windows Edge, headless Firefox Marionette, and Pixel 7 mobile emulation; cross-platform core Python CI passed on Ubuntu, Windows, and macOS (`3.11`/`3.14`). **macOS Safari/WebKit browser E2E and physical iOS/Android devices remain unverified.**
 - **No Full HTML SSR/SSG Yet:** Initial routes serve a static loading shell (`_render_pyodide_shell`) before the Web Worker hydrates the DOM cleanly. Static marketing/SEO sites currently require an external static HTML shell ([docs/deployment/website-and-seo-readiness.md](docs/deployment/website-and-seo-readiness.md)).
 - **Browser CPython Constraints:** Client code runs inside `wasm32-emscripten`; native server drivers (`psycopg`, local filesystems, sockets) belong strictly in `@app.server` handlers. WebGL `LineBasicMaterial.linewidth` is clamped to `1.0 px` by desktop browser drivers.
 

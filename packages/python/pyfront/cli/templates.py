@@ -38,7 +38,7 @@ version = "0.1.0"
 description = "{title} built with PyFront"
 requires-python = ">=3.11"
 dependencies = [
-    "pyfront-web>=0.1.0a0",
+    "pyfront-web>=0.1.0a1",
 ]
 '''
 

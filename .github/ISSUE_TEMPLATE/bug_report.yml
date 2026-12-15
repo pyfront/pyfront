@@ -22,7 +22,7 @@ body:
     attributes:
       label: Environment (`pyfront info` / `pyfront doctor`)
       placeholder: |
-        PyFront: 0.1.0a0
+        PyFront: 0.1.0a1
         Python: 3.14.x
         OS & Browser: Windows 11 / Chrome ...
     validations:
