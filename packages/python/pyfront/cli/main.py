@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import os
 import platform
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 
@@ -41,6 +43,16 @@ from pyfront.deps.resolver import (
     locked_import_names,
     resolve_client_dependencies,
     write_lockfile,
+)
+from pyfront.provisioning import (
+    ProvisionMode,
+    ProvisionOptions,
+    ProvisionReport,
+    ResourceState,
+    format_cli_provision_output,
+    format_host_dependency_failure,
+    plan_provisioning,
+    provision_project,
 )
 
 
@@ -156,6 +168,284 @@ def _resolve_toml_path(explicit: str | None) -> Path | None:
     return find_pyfront_toml(Path.cwd())
 
 
+def _needs_download(plan: ProvisionReport, *, force: bool) -> list[str]:
+    targets: list[str] = []
+    for res in plan.resources:
+        if not res.required or res.name not in ("pyodide", "three", "client_packages"):
+            continue
+        if force or res.state in (ResourceState.MISSING, ResourceState.CORRUPT):
+            label = (
+                f"{res.name} ({res.version})"
+                if res.version and res.name != "client_packages"
+                else "browser dependencies"
+            )
+            targets.append(label)
+    return targets
+
+
+def _confirm_downloads_if_interactive(
+    plan: ProvisionReport,
+    *,
+    yes: bool,
+    offline: bool,
+    force: bool,
+    as_json: bool = False,
+) -> bool:
+    if yes or offline or as_json or not plan.ok:
+        return True
+    pending = _needs_download(plan, force=force)
+    if not pending:
+        return True
+    if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.environ.get("CI"):
+        return True
+    print("PyFront needs to download and verify required browser resources:")
+    for item in pending:
+        print(f"  - {item}")
+    try:
+        answer = input("Proceed with download? [Y/n]: ").strip().lower()
+    except EOFError:
+        return False
+    return answer in ("", "y", "yes")
+
+
+def _build_mode(locked: bool, frozen: bool) -> ProvisionMode:
+    if locked:
+        return ProvisionMode.LOCKED
+    if frozen:
+        return ProvisionMode.FROZEN
+    return ProvisionMode.AUTO
+
+
+def _cmd_setup(args: argparse.Namespace) -> int:
+    if args.locked and args.frozen:
+        msg = "Error: --locked and --frozen are mutually exclusive."
+        if args.json:
+            print(json.dumps({"ok": False, "ready": False, "errors": [msg]}, indent=2))
+        else:
+            print(msg, file=sys.stderr)
+        return 1
+
+    if args.offline and args.force:
+        msg = "Error: --offline and --force cannot be used together."
+        if args.json:
+            print(json.dumps({"ok": False, "ready": False, "errors": [msg]}, indent=2))
+        else:
+            print(msg, file=sys.stderr)
+        return 1
+
+    config_path: Path | None = None
+    proj_dir: Path
+    if args.config:
+        config_path = Path(args.config).resolve()
+        if not config_path.is_file():
+            msg = f"Error: Configuration file not found: {config_path}"
+            if args.json:
+                print(json.dumps({"ok": False, "ready": False, "errors": [msg]}, indent=2))
+            else:
+                print(msg, file=sys.stderr)
+            return 1
+        proj_dir = Path(args.target).resolve() if args.target else config_path.parent
+    elif args.target:
+        cand = Path(args.target).resolve()
+        if not cand.is_dir():
+            msg = f"Error: Project directory not found: {cand}"
+            if args.json:
+                print(json.dumps({"ok": False, "ready": False, "errors": [msg]}, indent=2))
+            else:
+                print(msg, file=sys.stderr)
+            return 1
+        found_in_target = find_pyfront_toml(cand)
+        if found_in_target is None:
+            msg = (
+                f"Error: No pyfront.toml found in {cand} or parent directories. "
+                "Create one with `pyfront create` or pass --config PATH."
+            )
+            if args.json:
+                print(json.dumps({"ok": False, "ready": False, "errors": [msg]}, indent=2))
+            else:
+                print(msg, file=sys.stderr)
+            return 1
+        config_path = found_in_target
+        proj_dir = found_in_target.parent
+    else:
+        found = find_pyfront_toml(Path.cwd())
+        if found is None:
+            msg = (
+                f"Error: Could not locate pyfront.toml in {Path.cwd()} or parent directories. "
+                "Pass a target directory, `--config PATH`, or run `pyfront create <name>`."
+            )
+            if args.json:
+                print(json.dumps({"ok": False, "ready": False, "errors": [msg]}, indent=2))
+            else:
+                print(msg, file=sys.stderr)
+            return 1
+        config_path = found
+        proj_dir = found.parent
+
+    three_pref: bool | None = True if (args.with_three or args.all) else None
+    opts = ProvisionOptions(
+        mode=_build_mode(args.locked, args.frozen),
+        offline=bool(args.offline),
+        force=bool(args.force),
+        project_cache=bool(args.project),
+        three=three_pref,
+        strict_host_deps=False,
+    )
+
+    plan = plan_provisioning(proj_dir, config_path=config_path, options=opts)
+    if not _confirm_downloads_if_interactive(
+        plan,
+        yes=bool(args.yes),
+        offline=bool(args.offline),
+        force=bool(args.force),
+        as_json=bool(args.json),
+    ):
+        print("Setup cancelled before downloading resources.", file=sys.stderr)
+        return 1
+
+    report = provision_project(proj_dir, config_path=config_path, options=opts)
+    if args.json:
+        print(report.to_json())
+    else:
+        out_stream = sys.stdout if report.ok else sys.stderr
+        print(format_cli_provision_output(report, version=__version__), file=out_stream)
+    return 0 if report.ok else 1
+
+
+def _find_app_config_for_dev(
+    *,
+    app_obj: Any,
+    mod: Any,
+    cwd_toml: Path | None,
+) -> Path | None:
+    explicit_toml = getattr(app_obj, "pyfront_toml", None) if app_obj is not None else None
+    if explicit_toml is not None:
+        return Path(explicit_toml).resolve()
+    client_file = getattr(app_obj, "client_file", None) if app_obj is not None else None
+    if client_file is not None:
+        found = find_pyfront_toml(Path(client_file).resolve().parent)
+        if found is not None:
+            return found
+    mod_file = getattr(mod, "__file__", None) if mod is not None else None
+    if mod_file is not None:
+        found = find_pyfront_toml(Path(mod_file).resolve().parent)
+        if found is not None:
+            return found
+    return cwd_toml
+
+
+def _cmd_dev(args: argparse.Namespace) -> int:
+    if args.locked and args.frozen:
+        print("Error: --locked and --frozen are mutually exclusive.", file=sys.stderr)
+        return 1
+
+    mod_name, attr_name = _load_target(args.target)
+    if "" not in sys.path:
+        sys.path.insert(0, "")
+
+    cwd_toml = find_pyfront_toml(Path.cwd())
+    if cwd_toml is not None:
+        proj_root_str = str(cwd_toml.parent.resolve())
+        if proj_root_str not in sys.path:
+            sys.path.insert(0, proj_root_str)
+    mod: Any = None
+    app_obj: Any = None
+    cfg_path: Path | None = cwd_toml
+
+    # When --reload is active and pyfront.toml points to an existing client_entry, avoid
+    # importing the app module in the reloader parent process so user code only initializes
+    # in the reload worker subprocess.
+    can_skip_parent_import = False
+    if args.reload and cwd_toml is not None:
+        try:
+            peek_cfg = load_pyfront_toml(cwd_toml)
+            if peek_cfg.app.client_entry:
+                cand_entry = (peek_cfg.project_dir / peek_cfg.app.client_entry).resolve()
+                if cand_entry.is_file():
+                    can_skip_parent_import = True
+        except Exception:  # noqa: BLE001
+            can_skip_parent_import = False
+
+    if not can_skip_parent_import:
+        try:
+            mod = importlib.import_module(mod_name)
+            app_obj = getattr(mod, attr_name)
+        except Exception as exc:  # noqa: BLE001
+            print(f"Error loading target {args.target!r}: {exc}", file=sys.stderr)
+            return 1
+        cfg_path = _find_app_config_for_dev(app_obj=app_obj, mod=mod, cwd_toml=cwd_toml)
+
+    if app_obj is not None and getattr(app_obj, "runtime", "pyodide") == "legacy":
+        if args.reload:
+            uvicorn.run(f"{mod_name}:{attr_name}", host=args.host, port=args.port, reload=True)
+            return 0
+        asgi = getattr(app_obj, "asgi_app", app_obj)
+        uvicorn.run(asgi, host=args.host, port=args.port, log_level="info")
+        return 0
+
+    proj_dir = cfg_path.parent.resolve() if cfg_path is not None else Path.cwd().resolve()
+    opts = ProvisionOptions(
+        mode=_build_mode(args.locked, args.frozen),
+        offline=bool(args.offline),
+        force=False,
+        project_cache=False,
+        three=True if args.with_three else None,
+        strict_host_deps=True,
+    )
+
+    plan = plan_provisioning(
+        proj_dir,
+        config_path=cfg_path,
+        app_obj=app_obj,
+        options=opts,
+    )
+    if plan.has_host_dependency_issues:
+        print(format_host_dependency_failure(plan), file=sys.stderr)
+        return 1
+
+    if args.no_auto_setup:
+        if not plan.is_ready:
+            print(format_cli_provision_output(plan, version=__version__), file=sys.stderr)
+            if not plan.remediations:
+                print("Run `pyfront setup` to prepare missing resources.", file=sys.stderr)
+            return 1
+        print(format_cli_provision_output(plan, version=__version__))
+    else:
+        if not _confirm_downloads_if_interactive(
+            plan,
+            yes=bool(args.yes),
+            offline=bool(args.offline),
+            force=False,
+            as_json=False,
+        ):
+            print("Startup cancelled before downloading resources.", file=sys.stderr)
+            return 1
+        report = provision_project(
+            proj_dir,
+            config_path=cfg_path,
+            app_obj=app_obj,
+            options=opts,
+        )
+        if not report.ok:
+            if report.has_host_dependency_issues:
+                print(format_host_dependency_failure(report), file=sys.stderr)
+            else:
+                print(format_cli_provision_output(report, version=__version__), file=sys.stderr)
+            return 1
+        print(format_cli_provision_output(report, version=__version__))
+
+    print("")
+    print(f"Starting PyFront at http://{args.host}:{args.port}")
+    if args.reload or app_obj is None:
+        uvicorn.run(
+            f"{mod_name}:{attr_name}", host=args.host, port=args.port, reload=bool(args.reload)
+        )
+        return 0
+    asgi: Any = getattr(app_obj, "asgi_app", app_obj)
+    uvicorn.run(asgi, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
 def _cmd_deps(args: argparse.Namespace) -> int:
     toml_path = _resolve_toml_path(args.config)
     if toml_path is None or not toml_path.is_file():
@@ -240,6 +530,73 @@ def main(argv: Sequence[str] | None = None) -> int:
     dev_p.add_argument("--host", default="127.0.0.1")
     dev_p.add_argument("--port", type=int, default=8000)
     dev_p.add_argument("--reload", action="store_true", help="Enable Uvicorn auto-reload")
+    dev_p.add_argument("--offline", action="store_true", help="Prohibit network access")
+    dev_p.add_argument(
+        "--no-auto-setup",
+        action="store_true",
+        help="Validate cached resources without downloading or updating lockfiles",
+    )
+    dev_p.add_argument(
+        "--locked",
+        action="store_true",
+        help="Require an existing up-to-date pyfront.lock.json",
+    )
+    dev_p.add_argument(
+        "--frozen",
+        action="store_true",
+        help="Use existing pyfront.lock.json without re-resolution or rewriting",
+    )
+    dev_p.add_argument(
+        "--with-three",
+        action="store_true",
+        help="Explicitly require Three.js 3D assets",
+    )
+    dev_p.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="Skip interactive download confirmation prompts",
+    )
+
+    setup_p = sub.add_parser(
+        "setup", help="Prepare required Pyodide, Three.js, and client package resources"
+    )
+    setup_p.add_argument(
+        "target",
+        nargs="?",
+        default=None,
+        help="Optional project directory (defaults to current working directory)",
+    )
+    setup_p.add_argument("--config", default=None, help="Explicit path to pyfront.toml")
+    setup_p.add_argument(
+        "--with-three", action="store_true", help="Explicitly require Three.js 3D assets"
+    )
+    setup_p.add_argument(
+        "--all",
+        action="store_true",
+        help="Prepare Pyodide, Three.js, and all declared client dependencies",
+    )
+    setup_p.add_argument(
+        "--project",
+        action="store_true",
+        help="Store runtime and packages under project-local .pyfront/",
+    )
+    setup_p.add_argument(
+        "--locked", action="store_true", help="Require a matching existing pyfront.lock.json"
+    )
+    setup_p.add_argument(
+        "--frozen",
+        action="store_true",
+        help="Consume existing pyfront.lock.json without re-resolution or rewriting",
+    )
+    setup_p.add_argument("--offline", action="store_true", help="Prohibit network downloads")
+    setup_p.add_argument(
+        "--force", action="store_true", help="Force re-download and full SHA-256 verification"
+    )
+    setup_p.add_argument(
+        "-y", "--yes", action="store_true", help="Skip interactive download confirmation"
+    )
+    setup_p.add_argument("--json", action="store_true", help="Emit structured JSON report")
 
     create_p = sub.add_parser("create", help="Scaffold a new Python-native PyFront application")
     create_p.add_argument("name", help="Project directory name")
@@ -397,18 +754,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "profile":
         return _cmd_profile(args)
 
+    if args.command == "setup":
+        return _cmd_setup(args)
+
     if args.command == "dev":
-        mod_name, attr_name = _load_target(args.target)
-        if "" not in sys.path:
-            sys.path.insert(0, "")
-        if args.reload:
-            uvicorn.run(f"{mod_name}:{attr_name}", host=args.host, port=args.port, reload=True)
-            return 0
-        mod = importlib.import_module(mod_name)
-        app_obj = getattr(mod, attr_name)
-        asgi = getattr(app_obj, "asgi_app", app_obj)
-        uvicorn.run(asgi, host=args.host, port=args.port, log_level="info")
-        return 0
+        return _cmd_dev(args)
 
     return 1
 

@@ -206,6 +206,7 @@ jobs:
           uv run --with pip python -m pip download --prefer-binary -r "${RUNNER_TEMP}/ci-reqs.txt" -d "${RUNNER_TEMP}/ci-wheelhouse"
           uv run --with pip python -m pip download --prefer-binary "hatchling>=1.33.0,<2.0" -d "${RUNNER_TEMP}/ci-wheelhouse"
           uv build --wheel --sdist --out-dir dist
+          uvx twine check --strict dist/*
           uv run pytest tests/packaging/test_wheel_and_sdist.py -v
 
   online-package-check:
@@ -222,6 +223,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: packages/frontend/package-lock.json
+      - name: Build bundled frontend ESM chunks for candidate wheel test
+        working-directory: packages/frontend
+        run: npm ci && npm run build
       - name: Install deps and Chromium
         run: |
           uv sync --locked

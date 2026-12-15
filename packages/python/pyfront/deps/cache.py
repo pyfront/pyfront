@@ -5,13 +5,16 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import tempfile
-import urllib.request
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from pyfront.browser_runtime.assets import PYODIDE_VERSION
+from pyfront.browser_runtime.assets import (
+    PYODIDE_VERSION,
+    _replace_file_with_retry,
+    download_file_with_retries,
+)
 
 from .resolver import LockedPackage, PyFrontLock
 
@@ -100,6 +103,38 @@ def verify_client_packages(lock: PyFrontLock, cache_dir: Path) -> PackageDiagnos
     )
 
 
+def _validate_wheel_filename(file_name: str, cache_dir: Path) -> Path:
+    if (
+        not file_name
+        or "\x00" in file_name
+        or "/" in file_name
+        or "\\" in file_name
+        or ":" in file_name
+        or ".." in file_name
+    ):
+        raise RuntimeError(f"Invalid package filename: {file_name!r}")
+    dest_file = (cache_dir / file_name).resolve()
+    if not dest_file.is_relative_to(cache_dir.resolve()):
+        raise RuntimeError(f"Invalid package filename: {file_name!r}")
+    return dest_file
+
+
+def _package_cache_lock_name(cache_dir: Path, pyodide_version: str) -> str:
+    base = f"packages-{pyodide_version}"
+    if cache_dir.resolve() == default_package_cache_dir(None, pyodide_version=pyodide_version):
+        return base
+    suffix = hashlib.sha256(str(cache_dir.resolve()).encode("utf-8")).hexdigest()[:12]
+    return f"{base}-{suffix}"
+
+
+def _cleanup_stale_part_files(cache_dir: Path) -> None:
+    if not cache_dir.is_dir():
+        return
+    for entry in cache_dir.iterdir():
+        if entry.is_file() and entry.name.startswith(".") and entry.name.endswith(".part"):
+            entry.unlink(missing_ok=True)
+
+
 def _fetch_single_package(
     pkg: LockedPackage,
     dest_file: Path,
@@ -107,32 +142,50 @@ def _fetch_single_package(
     from_wheelhouse: Path | None,
     allow_network: bool,
     pyodide_package_base_url: str,
+    timeout: float = 30.0,
+    max_attempts: int = 3,
+    progress_cb: Callable[[str], None] | None = None,
 ) -> None:
-    if from_wheelhouse is not None:
-        src = (from_wheelhouse / pkg.file_name).resolve()
-        if src.is_file():
-            if _sha256_file(src) != pkg.sha256:
-                raise RuntimeError(f"SHA-256 mismatch for local wheel {src}")
-            shutil.copy2(src, dest_file)
-            return
+    dest_dir = dest_file.parent.resolve()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    tmp_path = dest_dir / f".{dest_file.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.part"
 
-    if not allow_network:
-        raise FileNotFoundError(
-            f"Offline package missing from wheelhouse: {pkg.file_name}. "
-            "Supply --from-wheelhouse or omit --offline to fetch from Pyodide CDN."
+    try:
+        if from_wheelhouse is not None:
+            src = (from_wheelhouse / pkg.file_name).resolve()
+            if src.is_file():
+                if _sha256_file(src) != pkg.sha256:
+                    raise RuntimeError(f"SHA-256 mismatch for local wheel {src}")
+                shutil.copy2(src, tmp_path)
+                if _sha256_file(tmp_path) != pkg.sha256:
+                    raise RuntimeError(f"SHA-256 mismatch after copying local wheel {src}")
+                _replace_file_with_retry(tmp_path, dest_file)
+                return
+
+        if not allow_network:
+            raise FileNotFoundError(
+                f"Offline package missing from wheelhouse: {pkg.file_name}. "
+                "Supply --from-wheelhouse or omit --offline to fetch from Pyodide CDN."
+            )
+
+        url = f"{pyodide_package_base_url.rstrip('/')}/{pkg.file_name}"
+        download_file_with_retries(
+            url,
+            tmp_path,
+            resource_name=f"package {pkg.name}=={pkg.version}",
+            timeout=timeout,
+            max_attempts=max_attempts,
+            progress_cb=progress_cb,
         )
-
-    url = f"{pyodide_package_base_url.rstrip('/')}/{pkg.file_name}"
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp) / pkg.file_name
-        urllib.request.urlretrieve(url, tmp_path)  # noqa: S310
         actual = _sha256_file(tmp_path)
         if actual != pkg.sha256:
             raise RuntimeError(
                 f"SHA-256 verification failed for {pkg.file_name}: "
                 f"expected {pkg.sha256}, got {actual}"
             )
-        shutil.copy2(tmp_path, dest_file)
+        _replace_file_with_retry(tmp_path, dest_file)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def fetch_client_packages(
@@ -144,6 +197,9 @@ def fetch_client_packages(
     pyodide_package_base_url: str | None = None,
     force: bool = False,
     progress_cb: Callable[[str], None] | None = None,
+    timeout: float = 30.0,
+    max_attempts: int = 3,
+    lock_timeout: float = 60.0,
 ) -> Path:
     """Populate `dest_dir` with verified browser wheels from wheelhouse or Pyodide CDN."""
     cache_dir = (
@@ -156,19 +212,28 @@ def fetch_client_packages(
         or f"https://cdn.jsdelivr.net/pyodide/v{lock.pyodide_version}/full"
     )
 
-    for _key, pkg in sorted(lock.packages.items()):
-        dest_file = (cache_dir / pkg.file_name).resolve()
-        if not dest_file.is_relative_to(cache_dir):
-            raise RuntimeError(f"Invalid package filename: {pkg.file_name!r}")
-        if not force and dest_file.is_file() and _sha256_file(dest_file) == pkg.sha256:
-            log(f"Cached {pkg.name} ({pkg.version}) OK")
-            continue
-        log(f"Fetching {pkg.name}=={pkg.version} ({pkg.file_name})...")
-        _fetch_single_package(
-            pkg,
-            dest_file,
-            from_wheelhouse=from_wheelhouse,
-            allow_network=allow_network,
-            pyodide_package_base_url=base_url,
-        )
+    if not lock.packages:
+        return cache_dir
+
+    from pyfront.provisioning.locks import CacheLock
+
+    lock_name = _package_cache_lock_name(cache_dir, lock.pyodide_version)
+    with CacheLock(lock_name, timeout=lock_timeout, on_wait=log):
+        _cleanup_stale_part_files(cache_dir)
+        for _key, pkg in sorted(lock.packages.items()):
+            dest_file = _validate_wheel_filename(pkg.file_name, cache_dir)
+            if not force and dest_file.is_file() and _sha256_file(dest_file) == pkg.sha256:
+                log(f"Cached {pkg.name} ({pkg.version}) OK")
+                continue
+            log(f"Fetching {pkg.name}=={pkg.version} ({pkg.file_name})...")
+            _fetch_single_package(
+                pkg,
+                dest_file,
+                from_wheelhouse=from_wheelhouse,
+                allow_network=allow_network,
+                pyodide_package_base_url=base_url,
+                timeout=timeout,
+                max_attempts=max_attempts,
+                progress_cb=log,
+            )
     return cache_dir

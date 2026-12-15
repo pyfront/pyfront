@@ -1,3 +1,11 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/pyfront-symbol-white-transparent.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/pyfront-symbol-black-transparent.png" />
+    <img alt="PyFront" src="assets/brand/pyfront-symbol-black-transparent.png" width="56" />
+  </picture>
+</p>
+
 # PyFront Documentation Index
 
 Complete documentation map for **PyFront `0.1.0a0` (Alpha)** (`Apache-2.0`).
@@ -5,13 +13,13 @@ Complete documentation map for **PyFront `0.1.0a0` (Alpha)** (`Apache-2.0`).
 > **Current Architecture vs Legacy Notes:** PyFront's default runtime executes Python UI code in browser WebAssembly (**Pyodide `314.0.8`** inside a Web Worker) paired with a minimal internal JS DOM/Canvas/SVG/WebGL bridge. Phase 1 SolidJS architecture specs ([overview.md](architecture/overview.md), [component-model.md](architecture/component-model.md)) are retained for historical reference alongside [legacy-solidjs.md](architecture/legacy-solidjs.md).
 
 ## Getting Started, Authoring & Runtime
-- [Getting Started & Installation](guides/getting-started.md) — Install PyFront locally, fetch Pyodide & Three.js, scaffold your first app, and run `pyfront dev`
+- [Getting Started & Installation](guides/getting-started.md) — Install `pyfront-web`, scaffold an app, run `pyfront dev` (auto-setup) or `pyfront setup`, and understand dependency classes
 - [Application Structure & Client/Server Separation](guides/application-structure.md) — Single-file `@app.page` + `@app.server` vs. modular `client/` bundles ([client-server-execution-model.md](architecture/client-server-execution-model.md))
 - [Python Frontend Runtime Architecture](architecture/python-frontend-runtime.md) — Dedicated Pyodide Web Worker bootstrap, snapshots, and worker lifecycle
 - [State, Components, Routing, Lifecycle & Forms](guides/multipage-forms-and-components.md) — `State`, `Computed`, `Effect`, `Router`, nested `Outlet`, `on_mount`, `ErrorBoundary`, `Form`, and `use_query` ([component-runtime.md](architecture/component-runtime.md), [state-model.md](architecture/state-model.md))
 - [Browser Interoperability, Files & Observers](guides/browser-files.md) — Native storage, clipboard, uploads, observers, and DOM events ([browser-interop.md](architecture/browser-interop.md), [protocol.md](protocol.md))
-- [Debugging & Diagnostics](guides/debugging.md) — `pyfront check`, `pyfront doctor`, structured runtime errors, and worker recovery
-- [Offline Applications & Dependency Management](guides/offline-applications.md) — `pyfront.toml`, `pyfront.lock.json`, `pyfront deps`, and zero-CDN deployment
+- [Debugging & Diagnostics](guides/debugging.md) — Read-only `pyfront doctor` checks, `pyfront check`, troubleshooting caches/locks, and browser tracebacks
+- [Offline Applications & Dependency Management](guides/offline-applications.md) — `pyfront setup`, `--offline`, `--locked` vs `--frozen`, `pyfront.toml`, and project-local caches
 
 ## API & Graphics Tutorials (2D Canvas, Native SVG, 3D)
 - [Public Python API Reference](api/public-api-reference.md) — Verified exports across `pyfront`, `pyfront.graphics`, `pyfront.svg`, `pyfront.graphics3d`, and `pyfront.cli`

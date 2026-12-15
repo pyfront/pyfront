@@ -3,20 +3,25 @@
 from __future__ import annotations
 
 import base64
+import errno
 import hashlib
+import http.client
 import json
 import mimetypes
 import ntpath
 import os
 import shutil
 import tarfile
-import tempfile
+import time
+import urllib.error
 import urllib.request
+import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 PYODIDE_VERSION = "314.0.8"
 PYODIDE_TARBALL_URL = "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz"
@@ -84,12 +89,346 @@ def _has_pyodide_files(candidate: Path) -> bool:
     return candidate.is_dir() and all((candidate / f).is_file() for f in _REQUIRED_PYODIDE_FILES)
 
 
+MANIFEST_SCHEMA_VERSION = 1
+PYODIDE_MANIFEST_FILENAME = ".pyfront-runtime.json"
+THREE_MANIFEST_FILENAME = ".pyfront-three-runtime.json"
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeCacheCheck:
+    """Outcome of runtime cache validation, distinguishing fast vs cryptographic checks.
+
+    Note: `fast_cache_check` inspects file existence, sizes, modification timestamps, and
+    manifest schema/metadata only. It is NOT cryptographic proof of integrity; explicit
+    verification or any detected discrepancy falls back to full SHA-256 verification.
+    """
+
+    valid: bool
+    method: Literal["fast_cache_check", "sha256", "none"]
+    errors: tuple[str, ...] = ()
+
+
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
         while chunk := fh.read(65536):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _is_retryable_replace_oserror(exc: OSError) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    winerr = getattr(exc, "winerror", None)
+    if winerr in (5, 32, 33, 145):
+        return True
+    return exc.errno in (errno.EACCES, errno.EBUSY, errno.ENOTEMPTY, errno.EEXIST)
+
+
+def _replace_file_with_retry(
+    src: Path,
+    dst: Path,
+    *,
+    max_retries: int = 6,
+    initial_delay: float = 0.05,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> None:
+    """Atomically move/replace `src` onto `dst` with bounded Windows NTFS backoff."""
+    delay = max(0.005, float(initial_delay))
+    last_exc: OSError | None = None
+    for attempt in range(max(1, max_retries)):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as exc:
+            last_exc = exc
+            if not _is_retryable_replace_oserror(exc) or attempt + 1 >= max(1, max_retries):
+                break
+            sleep_fn(min(1.0, delay))
+            delay *= 2.0
+    assert last_exc is not None
+    hint = (
+        " Another process or Windows antivirus scanner may hold an open file handle."
+        if os.name == "nt"
+        else ""
+    )
+    raise OSError(
+        last_exc.errno,
+        f"Failed atomic replacement {src} -> {dst} after {max_retries} attempt(s): "
+        f"{last_exc}.{hint}",
+    ) from last_exc
+
+
+def _atomic_replace_directory(
+    staging_dir: Path,
+    target_dir: Path,
+    *,
+    resource_name: str,
+    max_retries: int = 6,
+    initial_delay: float = 0.05,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> None:
+    """Install `staging_dir` at `target_dir` using same-filesystem atomic renames with rollback."""
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    if not target_dir.exists():
+        try:
+            _replace_file_with_retry(
+                staging_dir,
+                target_dir,
+                max_retries=max_retries,
+                initial_delay=initial_delay,
+                sleep_fn=sleep_fn,
+            )
+            return
+        except OSError as exc:
+            raise RuntimeError(
+                f"Failed during atomic install stage of {resource_name} at {target_dir}: {exc}"
+            ) from exc
+
+    backup_dir = (
+        target_dir.parent
+        / f".pyfront-backup-{target_dir.name}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    )
+    try:
+        _replace_file_with_retry(
+            target_dir,
+            backup_dir,
+            max_retries=max_retries,
+            initial_delay=initial_delay,
+            sleep_fn=sleep_fn,
+        )
+    except OSError as exc:
+        raise RuntimeError(
+            f"Failed moving existing {resource_name} cache out of the way at {target_dir}; "
+            f"existing cache preserved. Cause: {exc}"
+        ) from exc
+
+    try:
+        _replace_file_with_retry(
+            staging_dir,
+            target_dir,
+            max_retries=max_retries,
+            initial_delay=initial_delay,
+            sleep_fn=sleep_fn,
+        )
+    except OSError as exc:
+        rollback_note = ""
+        try:
+            _replace_file_with_retry(
+                backup_dir,
+                target_dir,
+                max_retries=max_retries,
+                initial_delay=initial_delay,
+                sleep_fn=sleep_fn,
+            )
+        except OSError as rb_exc:
+            rollback_note = f" Rollback also failed ({rb_exc}); backup remains at {backup_dir}."
+        else:
+            rollback_note = " Previous valid cache was restored."
+        raise RuntimeError(
+            f"Failed installing staged {resource_name} at {target_dir}: {exc}.{rollback_note}"
+        ) from exc
+
+    shutil.rmtree(backup_dir, ignore_errors=True)
+
+
+def _cleanup_abandoned_runtime_dirs(parent_dir: Path, target_name: str) -> None:
+    if not parent_dir.is_dir():
+        return
+    staging_prefix = f".pyfront-staging-{target_name}-"
+    backup_prefix = f".pyfront-backup-{target_name}-"
+    has_target = (parent_dir / target_name).exists()
+    for entry in parent_dir.iterdir():
+        if not entry.is_dir():
+            continue
+        if entry.name.startswith(staging_prefix) or (
+            has_target and entry.name.startswith(backup_prefix)
+        ):
+            shutil.rmtree(entry, ignore_errors=True)
+
+
+def _is_permanent_http_error(exc: urllib.error.HTTPError) -> bool:
+    return 400 <= exc.code < 500 and exc.code not in (408, 429)
+
+
+def download_file_with_retries(
+    url: str,
+    dest_path: Path,
+    *,
+    resource_name: str,
+    timeout: float = 30.0,
+    max_attempts: int = 3,
+    initial_backoff: float = 0.5,
+    max_backoff: float = 8.0,
+    headers: dict[str, str] | None = None,
+    progress_cb: Callable[[str], None] | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> int:
+    """Download `url` to `dest_path` with explicit timeout, bounded retries, and cleanup."""
+    attempts = max(1, int(max_attempts))
+    log = progress_cb or (lambda _msg: None)
+    req_headers = headers or {"User-Agent": f"PyFront/{PYODIDE_VERSION}"}
+    last_exc: Exception | None = None
+
+    for attempt in range(1, attempts + 1):
+        dest_path.unlink(missing_ok=True)
+        try:
+            req = urllib.request.Request(url, headers=req_headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+                resp_headers = getattr(resp, "headers", None)
+                raw_len = resp_headers.get("Content-Length") if resp_headers is not None else None
+                try:
+                    expected_len = int(raw_len) if raw_len is not None else 0
+                except (TypeError, ValueError):
+                    expected_len = 0
+
+                downloaded = 0
+                last_pct = -1
+                with dest_path.open("wb") as out:
+                    while chunk := resp.read(131072):
+                        out.write(chunk)
+                        downloaded += len(chunk)
+                        if expected_len > 0:
+                            pct = int((downloaded * 100) / expected_len)
+                            if pct >= last_pct + 20:
+                                last_pct = pct
+                                log(
+                                    f"  downloaded {pct}% "
+                                    f"({downloaded // 1024} / {expected_len // 1024} kB)"
+                                )
+                    out.flush()
+
+                if expected_len > 0 and downloaded != expected_len:
+                    raise OSError(
+                        f"Incomplete download for {resource_name}: "
+                        f"received {downloaded} of {expected_len} expected bytes."
+                    )
+                return downloaded
+        except urllib.error.HTTPError as exc:
+            dest_path.unlink(missing_ok=True)
+            if _is_permanent_http_error(exc):
+                raise RuntimeError(
+                    f"Download failed for {resource_name} at stage 'download' ({url}): "
+                    f"permanent HTTP {exc.code} ({exc.reason})."
+                ) from exc
+            last_exc = exc
+        except (
+            urllib.error.URLError,
+            http.client.IncompleteRead,
+            TimeoutError,
+            OSError,
+        ) as exc:
+            dest_path.unlink(missing_ok=True)
+            last_exc = exc
+        except BaseException:
+            dest_path.unlink(missing_ok=True)
+            raise
+
+        if attempt < attempts:
+            wait = min(max_backoff, max(0.0, initial_backoff) * (2 ** (attempt - 1)))
+            log(
+                f"Download attempt {attempt}/{attempts} failed for {resource_name} ({last_exc}); "
+                f"retrying in {wait:.2f}s..."
+            )
+            sleep_fn(wait)
+
+    raise RuntimeError(
+        f"Download failed for {resource_name} at stage 'download' ({url}) "
+        f"after {attempts} attempt(s): {last_exc}"
+    ) from last_exc
+
+
+def _collect_file_stats(
+    root_dir: Path, expected_hashes: dict[str, str]
+) -> dict[str, dict[str, Any]]:
+    stats: dict[str, dict[str, Any]] = {}
+    for rel_path, expected_sha in expected_hashes.items():
+        st = (root_dir / rel_path).stat()
+        stats[rel_path] = {
+            "size": st.st_size,
+            "mtime_ns": st.st_mtime_ns,
+            "sha256": expected_sha,
+        }
+    return stats
+
+
+def _fast_check_manifest(
+    runtime_dir: Path,
+    *,
+    manifest_filename: str,
+    version_key: str,
+    expected_version: str,
+    expected_hashes: dict[str, str],
+) -> bool:
+    """Fast non-cryptographic cache check via manifest schema + size/mtime_ns inspection."""
+    if not runtime_dir.is_dir():
+        return False
+    manifest_path = runtime_dir / manifest_filename
+    if not manifest_path.is_file():
+        return False
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    if data.get("manifest_version") != MANIFEST_SCHEMA_VERSION:
+        return False
+    if data.get(version_key) != expected_version:
+        return False
+    if data.get("files") != expected_hashes:
+        return False
+    file_stats = data.get("file_stats")
+    if not isinstance(file_stats, dict):
+        return False
+    for rel_path, expected_sha in expected_hashes.items():
+        entry = file_stats.get(rel_path)
+        if not isinstance(entry, dict):
+            return False
+        if entry.get("sha256") != expected_sha:
+            return False
+        expected_size = entry.get("size")
+        expected_mtime_ns = entry.get("mtime_ns")
+        if (
+            not isinstance(expected_size, int)
+            or isinstance(expected_size, bool)
+            or not isinstance(expected_mtime_ns, int)
+            or isinstance(expected_mtime_ns, bool)
+        ):
+            return False
+        fpath = runtime_dir / rel_path
+        try:
+            st = fpath.stat()
+        except OSError:
+            return False
+        if st.st_size != expected_size or st.st_mtime_ns != expected_mtime_ns:
+            return False
+    return True
+
+
+def check_pyodide_cache(
+    runtime_dir: Path,
+    *,
+    full_verify: bool = False,
+) -> RuntimeCacheCheck:
+    """Inspect Pyodide runtime cache; falls back to full SHA-256 on any fast-check discrepancy."""
+    if not runtime_dir.is_dir():
+        return RuntimeCacheCheck(
+            valid=False,
+            method="none",
+            errors=(f"Directory does not exist: {runtime_dir}",),
+        )
+    if not full_verify and _fast_check_manifest(
+        runtime_dir,
+        manifest_filename=PYODIDE_MANIFEST_FILENAME,
+        version_key="pyodide_version",
+        expected_version=PYODIDE_VERSION,
+        expected_hashes=PYODIDE_FILE_SHA256,
+    ):
+        return RuntimeCacheCheck(valid=True, method="fast_cache_check", errors=())
+
+    ok, errs = verify_pyodide_runtime(runtime_dir)
+    return RuntimeCacheCheck(valid=ok, method="sha256", errors=tuple(errs))
 
 
 def verify_pyodide_runtime(runtime_dir: Path) -> tuple[bool, list[str]]:
@@ -155,6 +494,82 @@ def _safe_tar_extract_target(
     return "/".join(parts), dest_file
 
 
+def _runtime_lock_name(kind: str, version: str, target_dir: Path, default_dir: Path) -> str:
+    base = f"{kind}-{version}"
+    if target_dir.resolve() == default_dir.resolve():
+        return base
+    suffix = hashlib.sha256(str(target_dir.resolve()).encode("utf-8")).hexdigest()[:12]
+    return f"{base}-{suffix}"
+
+
+def _sha512_file_b64(path: Path) -> str:
+    h512 = hashlib.sha512()
+    with path.open("rb") as fh:
+        while chunk := fh.read(131072):
+            h512.update(chunk)
+    return base64.b64encode(h512.digest()).decode("ascii")
+
+
+def _prepare_archive_in_staging(
+    staging_archive: Path,
+    *,
+    resource_name: str,
+    source_url: str,
+    from_archive: Path | None,
+    timeout: float,
+    max_attempts: int,
+    headers: dict[str, str],
+    log: Callable[[str], None],
+) -> None:
+    if from_archive is not None:
+        src_archive = Path(from_archive).resolve()
+        if not src_archive.is_file():
+            raise FileNotFoundError(f"Offline archive not found: {src_archive}")
+        log(f"Using local archive {src_archive}")
+        shutil.copyfile(src_archive, staging_archive)
+        return
+    log(f"Downloading {resource_name} from {source_url}...")
+    download_file_with_retries(
+        source_url,
+        staging_archive,
+        resource_name=resource_name,
+        timeout=timeout,
+        max_attempts=max_attempts,
+        headers=headers,
+        progress_cb=log,
+    )
+
+
+def _extract_tarball_to_dir(
+    archive_path: Path,
+    extract_dir: Path,
+    *,
+    resource_name: str,
+    wanted_rel_paths: set[str] | None = None,
+) -> None:
+    extract_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        with tarfile.open(archive_path, "r:gz") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                resolved_target = _safe_tar_extract_target(extract_dir, member.name)
+                if resolved_target is None:
+                    continue
+                rel_posix, dest_file = resolved_target
+                if wanted_rel_paths is not None and rel_posix not in wanted_rel_paths:
+                    continue
+                dest_file.parent.mkdir(parents=True, exist_ok=True)
+                src_f = tf.extractfile(member)
+                if src_f is not None:
+                    with src_f, dest_file.open("wb") as dst_f:
+                        shutil.copyfileobj(src_f, dst_f)
+    except (tarfile.TarError, EOFError, OSError) as exc:
+        raise RuntimeError(
+            f"Extraction failed for {resource_name} at stage 'extract' ({archive_path}): {exc}"
+        ) from exc
+
+
 def fetch_pyodide_runtime(
     *,
     dest: Path | None = None,
@@ -163,10 +578,14 @@ def fetch_pyodide_runtime(
     force: bool = False,
     verify_tarball_sha512: bool = True,
     progress_cb: Callable[[str], None] | None = None,
+    timeout: float = 120.0,
+    max_attempts: int = 3,
+    lock_timeout: float = 60.0,
 ) -> Path:
     """Download/extract pinned Pyodide 314.0.8 runtime and verify trusted SHA-256 hashes."""
     target_dir = (dest or default_user_cache_dir()).resolve()
     log = progress_cb or (lambda _msg: None)
+    resource_name = f"Pyodide {PYODIDE_VERSION}"
 
     if not force:
         ok, _ = verify_pyodide_runtime(target_dir)
@@ -174,85 +593,80 @@ def fetch_pyodide_runtime(
             log(f"Pyodide {PYODIDE_VERSION} already cached and verified at {target_dir}")
             return target_dir
 
-    with tempfile.TemporaryDirectory() as tmp_str:
-        tmp_dir = Path(tmp_str)
-        archive_path = tmp_dir / f"pyodide-{PYODIDE_VERSION}.tgz"
+    from pyfront.provisioning.locks import CacheLock
 
-        if from_archive is not None:
-            src_archive = Path(from_archive).resolve()
-            if not src_archive.is_file():
-                raise FileNotFoundError(f"Offline archive not found: {src_archive}")
-            log(f"Using local archive {src_archive}")
-            shutil.copyfile(src_archive, archive_path)
-        else:
-            log(f"Downloading Pyodide {PYODIDE_VERSION} from {source_url}...")
-            req = urllib.request.Request(
-                source_url,
-                headers={"User-Agent": f"PyFront/{PYODIDE_VERSION}"},
-            )
-            with urllib.request.urlopen(req, timeout=120) as resp, archive_path.open("wb") as out:
-                total = int(resp.headers.get("Content-Length") or 0)
-                downloaded = 0
-                last_pct = -1
-                while chunk := resp.read(131072):
-                    out.write(chunk)
-                    downloaded += len(chunk)
-                    if total > 0:
-                        pct = int((downloaded * 100) / total)
-                        if pct >= last_pct + 20:
-                            last_pct = pct
-                            log(f"  downloaded {pct}% ({downloaded // 1024} / {total // 1024} kB)")
+    lock_name = _runtime_lock_name("pyodide", PYODIDE_VERSION, target_dir, default_user_cache_dir())
+    with CacheLock(lock_name, timeout=lock_timeout, on_wait=log):
+        if not force:
+            ok, _ = verify_pyodide_runtime(target_dir)
+            if ok:
+                log(f"Pyodide {PYODIDE_VERSION} already cached and verified at {target_dir}")
+                return target_dir
 
-        if verify_tarball_sha512 and from_archive is None and source_url == PYODIDE_TARBALL_URL:
-            h512 = hashlib.sha512()
-            with archive_path.open("rb") as fh:
-                while chunk := fh.read(131072):
-                    h512.update(chunk)
-            actual_b64 = base64.b64encode(h512.digest()).decode("ascii")
-            if actual_b64 != PYODIDE_TARBALL_SHA512_B64:
-                raise RuntimeError(
-                    "Downloaded Pyodide tarball failed SHA-512 integrity check! "
-                    f"Expected {PYODIDE_TARBALL_SHA512_B64}, got {actual_b64}"
-                )
-            log("Tarball SHA-512 integrity verified.")
-
-        extract_dir = (tmp_dir / "extracted").resolve()
-        extract_dir.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(archive_path, "r:gz") as tf:
-            for member in tf.getmembers():
-                if not member.isfile():
-                    continue
-                resolved_target = _safe_tar_extract_target(extract_dir, member.name)
-                if resolved_target is None:
-                    continue
-                _, dest_file = resolved_target
-                dest_file.parent.mkdir(parents=True, exist_ok=True)
-                src_f = tf.extractfile(member)
-                if src_f is not None:
-                    with src_f, dest_file.open("wb") as dst_f:
-                        shutil.copyfileobj(src_f, dst_f)
-
-        ok, errs = verify_pyodide_runtime(extract_dir)
-        if not ok:
-            raise RuntimeError("Extracted Pyodide failed SHA-256 verification: " + "; ".join(errs))
-
-        target_dir.mkdir(parents=True, exist_ok=True)
-        for item in extract_dir.iterdir():
-            dst = target_dir / item.name
-            if item.is_file():
-                shutil.copy2(item, dst)
-
-        manifest = {
-            "pyodide_version": PYODIDE_VERSION,
-            "source": str(from_archive) if from_archive else source_url,
-            "fetched_at_utc": datetime.now(UTC).isoformat(),
-            "files": PYODIDE_FILE_SHA256,
-        }
-        (target_dir / ".pyfront-runtime.json").write_text(
-            json.dumps(manifest, indent=2), encoding="utf-8"
+        target_dir.parent.mkdir(parents=True, exist_ok=True)
+        _cleanup_abandoned_runtime_dirs(target_dir.parent, target_dir.name)
+        work_dir = (
+            target_dir.parent
+            / f".pyfront-staging-{target_dir.name}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
         )
-        log(f"Pyodide {PYODIDE_VERSION} verified and ready at {target_dir}")
-        return target_dir
+        work_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            archive_path = work_dir / f"pyodide-{PYODIDE_VERSION}.tgz"
+            _prepare_archive_in_staging(
+                archive_path,
+                resource_name=resource_name,
+                source_url=source_url,
+                from_archive=from_archive,
+                timeout=timeout,
+                max_attempts=max_attempts,
+                headers={"User-Agent": f"PyFront/{PYODIDE_VERSION}"},
+                log=log,
+            )
+
+            if verify_tarball_sha512 and from_archive is None and source_url == PYODIDE_TARBALL_URL:
+                actual_b64 = _sha512_file_b64(archive_path)
+                if actual_b64 != PYODIDE_TARBALL_SHA512_B64:
+                    raise RuntimeError(
+                        "Downloaded Pyodide tarball failed SHA-512 integrity check! "
+                        f"Expected {PYODIDE_TARBALL_SHA512_B64}, got {actual_b64}"
+                    )
+                log("Tarball SHA-512 integrity verified.")
+
+            extract_dir = (work_dir / "extracted").resolve()
+            _extract_tarball_to_dir(
+                archive_path,
+                extract_dir,
+                resource_name=resource_name,
+            )
+
+            ok, errs = verify_pyodide_runtime(extract_dir)
+            if not ok:
+                raise RuntimeError(
+                    "Extracted Pyodide failed SHA-256 verification: " + "; ".join(errs)
+                )
+
+            manifest = {
+                "manifest_version": MANIFEST_SCHEMA_VERSION,
+                "version": PYODIDE_VERSION,
+                "pyodide_version": PYODIDE_VERSION,
+                "source": str(from_archive) if from_archive else source_url,
+                "fetched_at_utc": datetime.now(UTC).isoformat(),
+                "files": PYODIDE_FILE_SHA256,
+                "file_stats": _collect_file_stats(extract_dir, PYODIDE_FILE_SHA256),
+            }
+            (extract_dir / PYODIDE_MANIFEST_FILENAME).write_text(
+                json.dumps(manifest, indent=2), encoding="utf-8"
+            )
+
+            _atomic_replace_directory(
+                extract_dir,
+                target_dir,
+                resource_name=resource_name,
+            )
+            log(f"Pyodide {PYODIDE_VERSION} verified and ready at {target_dir}")
+            return target_dir
+        finally:
+            shutil.rmtree(work_dir, ignore_errors=True)
 
 
 def resolve_pyodide_dir(explicit_dir: str | Path | None = None) -> Path | None:
@@ -326,6 +740,31 @@ def _has_three_files(candidate: Path) -> bool:
     return candidate.is_dir() and all((candidate / f).is_file() for f in _REQUIRED_THREE_FILES)
 
 
+def check_three_cache(
+    runtime_dir: Path,
+    *,
+    full_verify: bool = False,
+) -> RuntimeCacheCheck:
+    """Inspect Three.js runtime cache; falls back to full SHA-256 on any fast-check discrepancy."""
+    if not runtime_dir.is_dir():
+        return RuntimeCacheCheck(
+            valid=False,
+            method="none",
+            errors=(f"Directory does not exist: {runtime_dir}",),
+        )
+    if not full_verify and _fast_check_manifest(
+        runtime_dir,
+        manifest_filename=THREE_MANIFEST_FILENAME,
+        version_key="version",
+        expected_version=THREE_VERSION,
+        expected_hashes=THREE_FILE_SHA256,
+    ):
+        return RuntimeCacheCheck(valid=True, method="fast_cache_check", errors=())
+
+    ok, errs = verify_three_runtime(runtime_dir)
+    return RuntimeCacheCheck(valid=ok, method="sha256", errors=tuple(errs))
+
+
 def verify_three_runtime(runtime_dir: Path) -> tuple[bool, list[str]]:
     """Verify all curated Three.js 0.187.0 runtime files against trusted SHA-256 digests."""
     errors: list[str] = []
@@ -350,10 +789,14 @@ def fetch_three_runtime(
     force: bool = False,
     verify_tarball_sha512: bool = True,
     progress_cb: Callable[[str], None] | None = None,
+    timeout: float = 120.0,
+    max_attempts: int = 3,
+    lock_timeout: float = 60.0,
 ) -> Path:
     """Download/extract pinned Three.js 0.187.0 runtime assets and verify integrity hashes."""
     target_dir = (dest or default_three_cache_dir()).resolve()
     log = progress_cb or (lambda _msg: None)
+    resource_name = f"Three.js {THREE_VERSION}"
 
     if not force:
         ok, _ = verify_three_runtime(target_dir)
@@ -361,75 +804,84 @@ def fetch_three_runtime(
             log(f"Verified Three.js {THREE_VERSION} already present at {target_dir}")
             return target_dir
 
-    with tempfile.TemporaryDirectory(prefix="pyfront-three-") as tmp:
-        tmp_dir = Path(tmp)
-        archive_path = tmp_dir / f"three-{THREE_VERSION}.tgz"
-        if from_archive is not None:
-            src_arc = Path(from_archive).resolve()
-            if not src_arc.is_file():
-                raise FileNotFoundError(f"Three.js archive not found: {src_arc}")
-            shutil.copy2(src_arc, archive_path)
-            log(f"Loaded local archive {src_arc}")
-        else:
-            log(f"Downloading Three.js {THREE_VERSION} from {source_url} ...")
-            req = urllib.request.Request(source_url, headers={"User-Agent": "pyfront-cli/0.1"})
-            with urllib.request.urlopen(req, timeout=120) as resp, archive_path.open("wb") as out_f:
-                shutil.copyfileobj(resp, out_f)
+    from pyfront.provisioning.locks import CacheLock
 
-        raw_bytes = archive_path.read_bytes()
-        if verify_tarball_sha512:
-            digest_b64 = base64.b64encode(hashlib.sha512(raw_bytes).digest()).decode("ascii")
-            if digest_b64 != THREE_TARBALL_SHA512_B64:
-                raise RuntimeError(
-                    "Three.js archive SHA-512 integrity check failed! "
-                    f"Expected {THREE_TARBALL_SHA512_B64}, got {digest_b64}."
-                )
-            log("Three.js tarball SHA-512 integrity verified.")
+    lock_name = _runtime_lock_name("three", THREE_VERSION, target_dir, default_three_cache_dir())
+    with CacheLock(lock_name, timeout=lock_timeout, on_wait=log):
+        if not force:
+            ok, _ = verify_three_runtime(target_dir)
+            if ok:
+                log(f"Verified Three.js {THREE_VERSION} already present at {target_dir}")
+                return target_dir
 
-        extract_dir = (tmp_dir / "extracted").resolve()
-        extract_dir.mkdir(parents=True, exist_ok=True)
-        wanted = set(THREE_FILE_SHA256)
-        with tarfile.open(archive_path, "r:gz") as tf:
-            for member in tf.getmembers():
-                if not member.isfile():
-                    continue
-                resolved_target = _safe_tar_extract_target(extract_dir, member.name)
-                if resolved_target is None:
-                    continue
-                rel_posix, dest_file = resolved_target
-                if rel_posix not in wanted:
-                    continue
-                dest_file.parent.mkdir(parents=True, exist_ok=True)
-                src_f = tf.extractfile(member)
-                if src_f is not None:
-                    with src_f, dest_file.open("wb") as dst_f:
-                        shutil.copyfileobj(src_f, dst_f)
-
-        ok, errs = verify_three_runtime(extract_dir)
-        if not ok:
-            raise RuntimeError("Extracted Three.js failed SHA-256 verification: " + "; ".join(errs))
-
-        target_dir.mkdir(parents=True, exist_ok=True)
-        for rel_posix in THREE_FILE_SHA256:
-            dst = target_dir / rel_posix
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(extract_dir / rel_posix, dst)
-
-        manifest = {
-            "package": "three",
-            "version": THREE_VERSION,
-            "license": THREE_LICENSE,
-            "source": str(from_archive) if from_archive else source_url,
-            "tarball_sha512": f"sha512-{THREE_TARBALL_SHA512_B64}",
-            "tarball_sha256": hashlib.sha256(raw_bytes).hexdigest(),
-            "fetched_at_utc": datetime.now(UTC).isoformat(),
-            "files": THREE_FILE_SHA256,
-        }
-        (target_dir / ".pyfront-three-runtime.json").write_text(
-            json.dumps(manifest, indent=2), encoding="utf-8"
+        target_dir.parent.mkdir(parents=True, exist_ok=True)
+        _cleanup_abandoned_runtime_dirs(target_dir.parent, target_dir.name)
+        work_dir = (
+            target_dir.parent
+            / f".pyfront-staging-{target_dir.name}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
         )
-        log(f"Three.js {THREE_VERSION} verified and ready at {target_dir}")
-        return target_dir
+        work_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            archive_path = work_dir / f"three-{THREE_VERSION}.tgz"
+            _prepare_archive_in_staging(
+                archive_path,
+                resource_name=resource_name,
+                source_url=source_url,
+                from_archive=from_archive,
+                timeout=timeout,
+                max_attempts=max_attempts,
+                headers={"User-Agent": "pyfront-cli/0.1"},
+                log=log,
+            )
+
+            if verify_tarball_sha512:
+                digest_b64 = _sha512_file_b64(archive_path)
+                if digest_b64 != THREE_TARBALL_SHA512_B64:
+                    raise RuntimeError(
+                        "Three.js archive SHA-512 integrity check failed! "
+                        f"Expected {THREE_TARBALL_SHA512_B64}, got {digest_b64}."
+                    )
+                log("Three.js tarball SHA-512 integrity verified.")
+
+            extract_dir = (work_dir / "extracted").resolve()
+            _extract_tarball_to_dir(
+                archive_path,
+                extract_dir,
+                resource_name=resource_name,
+                wanted_rel_paths=set(THREE_FILE_SHA256),
+            )
+
+            ok, errs = verify_three_runtime(extract_dir)
+            if not ok:
+                raise RuntimeError(
+                    "Extracted Three.js failed SHA-256 verification: " + "; ".join(errs)
+                )
+
+            manifest = {
+                "manifest_version": MANIFEST_SCHEMA_VERSION,
+                "package": "three",
+                "version": THREE_VERSION,
+                "license": THREE_LICENSE,
+                "source": str(from_archive) if from_archive else source_url,
+                "tarball_sha512": f"sha512-{THREE_TARBALL_SHA512_B64}",
+                "tarball_sha256": _sha256_file(archive_path),
+                "fetched_at_utc": datetime.now(UTC).isoformat(),
+                "files": THREE_FILE_SHA256,
+                "file_stats": _collect_file_stats(extract_dir, THREE_FILE_SHA256),
+            }
+            (extract_dir / THREE_MANIFEST_FILENAME).write_text(
+                json.dumps(manifest, indent=2), encoding="utf-8"
+            )
+
+            _atomic_replace_directory(
+                extract_dir,
+                target_dir,
+                resource_name=resource_name,
+            )
+            log(f"Three.js {THREE_VERSION} verified and ready at {target_dir}")
+            return target_dir
+        finally:
+            shutil.rmtree(work_dir, ignore_errors=True)
 
 
 def resolve_three_dir(explicit_dir: str | Path | None = None) -> Path | None:

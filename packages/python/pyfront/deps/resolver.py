@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import uuid
 import zipfile
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from pyfront.browser_runtime.assets import PYODIDE_VERSION, resolve_pyodide_dir
+from pyfront.browser_runtime.assets import (
+    PYODIDE_VERSION,
+    _replace_file_with_retry,
+    resolve_pyodide_dir,
+)
 
 from .config import SERVER_ONLY_PACKAGES, PyFrontConfig
 
@@ -22,6 +28,34 @@ _VER_PART_RE = re.compile(r"^(\d+(?:\.\d+)*)")
 
 class IncompatiblePackageError(RuntimeError):
     """Raised when a browser dependency cannot be resolved cleanly for Pyodide WebAssembly."""
+
+
+class LockfileError(RuntimeError):
+    """Raised when `pyfront.lock.json` is missing, unreadable, or structurally invalid."""
+
+
+class LockfileDriftError(LockfileError):
+    """Raised when `pyfront.lock.json` is out of date relative to `pyfront.toml`."""
+
+    def __init__(self, message: str, *, freshness: LockfileFreshness | None = None) -> None:
+        super().__init__(message)
+        self.freshness = freshness
+
+
+@dataclass(frozen=True, slots=True)
+class LockfileFreshness:
+    """Comparison result between `PyFrontConfig` and an existing `PyFrontLock`."""
+
+    is_fresh: bool
+    reasons: tuple[str, ...] = ()
+    missing_direct_dependencies: tuple[str, ...] = ()
+    extra_direct_dependencies: tuple[str, ...] = ()
+    constraint_mismatches: tuple[str, ...] = ()
+    preload_mismatch: bool = False
+    runtime_mismatch: bool = False
+
+    def format_reasons(self) -> str:
+        return "; ".join(self.reasons) if self.reasons else "Lockfile matches configuration."
 
 
 @dataclass(frozen=True, slots=True)
@@ -381,8 +415,128 @@ def resolve_client_dependencies(
     )
 
 
-def write_lockfile(lock: PyFrontLock, path: Path) -> Path:
-    """Serialize `PyFrontLock` deterministically to `pyfront.lock.json`."""
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def validate_lockfile_structure(lock: PyFrontLock) -> list[str]:
+    """Verify structural integrity and safety invariants of a loaded `PyFrontLock`."""
+    errors: list[str] = []
+    if lock.lock_version != 1:
+        errors.append(
+            f"Unsupported pyfront_lock_version={lock.lock_version}; expected version 1."
+        )
+    if not lock.engine:
+        errors.append("Lockfile missing runtime.engine.")
+    if not lock.pyodide_version:
+        errors.append("Lockfile missing runtime.pyodide_version.")
+    for key, pkg in sorted(lock.packages.items()):
+        norm_pkg = normalize_package_name(pkg.name)
+        if norm_pkg in SERVER_ONLY_PACKAGES:
+            errors.append(f"Lockfile contains forbidden server-only package {pkg.name!r}.")
+        if (
+            not pkg.file_name
+            or "\x00" in pkg.file_name
+            or "/" in pkg.file_name
+            or "\\" in pkg.file_name
+            or ":" in pkg.file_name
+            or ".." in pkg.file_name
+        ):
+            errors.append(f"Lockfile package {key!r} has unsafe filename {pkg.file_name!r}.")
+        if not pkg.version:
+            errors.append(f"Lockfile package {key!r} is missing a version.")
+        if not _SHA256_HEX_RE.match(pkg.sha256):
+            errors.append(f"Lockfile package {key!r} has invalid SHA-256 digest {pkg.sha256!r}.")
+    return errors
+
+
+def _python_minor(version: str) -> str:
+    parts = [p for p in version.strip().split(".") if p]
+    return ".".join(parts[:2]) if len(parts) >= 2 else version.strip()
+
+
+def check_lockfile_freshness(config: PyFrontConfig, lock: PyFrontLock) -> LockfileFreshness:
+    """Compare `config` against `lock` without mutating any lockfile on disk."""
+    reasons: list[str] = []
+    runtime_mismatch = False
+    preload_mismatch = False
+
+    struct_errors = validate_lockfile_structure(lock)
+    if struct_errors:
+        reasons.extend(struct_errors)
+
+    if lock.engine != config.runtime.engine:
+        runtime_mismatch = True
+        reasons.append(
+            f"Runtime engine changed: lockfile={lock.engine!r}, config={config.runtime.engine!r}"
+        )
+    if lock.pyodide_version != config.runtime.version:
+        runtime_mismatch = True
+        reasons.append(
+            f"Pyodide version changed: lockfile={lock.pyodide_version!r}, "
+            f"config={config.runtime.version!r}"
+        )
+    lock_minor = _python_minor(lock.python_version)
+    if lock_minor != config.runtime.python:
+        runtime_mismatch = True
+        reasons.append(
+            f"Python target changed: lockfile={lock_minor!r}, config={config.runtime.python!r}"
+        )
+
+    cfg_reqs = [parse_requirement(spec) for spec in config.client.dependencies]
+    cfg_by_name = {req.name: req for req in cfg_reqs}
+    lock_direct = {normalize_package_name(d) for d in lock.direct_dependencies}
+
+    missing_direct = tuple(sorted(set(cfg_by_name) - lock_direct))
+    extra_direct = tuple(sorted(lock_direct - set(cfg_by_name)))
+    if missing_direct:
+        reasons.append(
+            "Config adds direct client dependencies missing from lockfile: "
+            + ", ".join(missing_direct)
+        )
+    if extra_direct:
+        reasons.append(
+            "Lockfile contains stale direct dependencies removed from config: "
+            + ", ".join(extra_direct)
+        )
+
+    pkg_by_norm = {normalize_package_name(k): v for k, v in lock.packages.items()}
+    constraint_mismatches: list[str] = []
+    for req in cfg_reqs:
+        locked_pkg = lock.packages.get(req.name) or pkg_by_norm.get(req.name)
+        if locked_pkg is None:
+            constraint_mismatches.append(f"{req.name} (missing from locked packages)")
+            continue
+        if req.clauses and not _version_matches(locked_pkg.version, req.clauses):
+            spec_str = ",".join(f"{op}{ver}" for op, ver in req.clauses)
+            constraint_mismatches.append(
+                f"{req.name}: locked {locked_pkg.version} does not satisfy {spec_str}"
+            )
+    if constraint_mismatches:
+        reasons.append("Version constraints drifted: " + "; ".join(constraint_mismatches))
+
+    cfg_preload = tuple(
+        parse_requirement(p).name for p in (config.client.preload or config.client.dependencies)
+    )
+    lock_preload = tuple(normalize_package_name(p) for p in lock.preload)
+    if cfg_preload != lock_preload:
+        preload_mismatch = True
+        reasons.append(
+            f"Preload packages changed: lockfile={list(lock_preload)}, config={list(cfg_preload)}"
+        )
+
+    return LockfileFreshness(
+        is_fresh=len(reasons) == 0,
+        reasons=tuple(reasons),
+        missing_direct_dependencies=missing_direct,
+        extra_direct_dependencies=extra_direct,
+        constraint_mismatches=tuple(constraint_mismatches),
+        preload_mismatch=preload_mismatch,
+        runtime_mismatch=runtime_mismatch,
+    )
+
+
+def write_lockfile(lock: PyFrontLock, path: Path, *, lock_timeout: float = 60.0) -> Path:
+    """Serialize `PyFrontLock` atomically and deterministically to `pyfront.lock.json`."""
     payload = {
         "pyfront_lock_version": lock.lock_version,
         "runtime": {
@@ -410,9 +564,106 @@ def write_lockfile(lock: PyFrontLock, path: Path) -> Path:
             for key, pkg in sorted(lock.packages.items())
         },
     }
+    serialized = json.dumps(payload, indent=2) + "\n"
     target = Path(path).resolve()
-    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_name = f"lockfile-{hashlib.sha256(str(target).encode('utf-8')).hexdigest()[:16]}"
+
+    from pyfront.provisioning.locks import CacheLock
+
+    with CacheLock(lock_name, timeout=lock_timeout):
+        tmp_path = target.parent / f".{target.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+        try:
+            with tmp_path.open("w", encoding="utf-8") as fh:
+                fh.write(serialized)
+                fh.flush()
+                os.fsync(fh.fileno())
+            _replace_file_with_retry(tmp_path, target)
+        finally:
+            tmp_path.unlink(missing_ok=True)
     return target
+
+
+def resolve_or_load_lockfile(
+    config: PyFrontConfig,
+    lock_path: Path,
+    *,
+    mode: Literal["auto", "locked", "frozen"] = "auto",
+    pyodide_dir: Path | None = None,
+    wheelhouse_dir: Path | None = None,
+    write_new: bool = True,
+    lock_timeout: float = 60.0,
+) -> tuple[PyFrontLock | None, LockfileFreshness | None, bool]:
+    """Load, validate, or generate `pyfront.lock.json` honoring `auto`/`locked`/`frozen` modes.
+
+    Returns `(lock_or_none, freshness_or_none, wrote_lockfile)`.
+    """
+    target = Path(lock_path).resolve()
+
+    if mode not in ("auto", "locked", "frozen"):
+        raise ValueError(f"Unsupported lock resolution mode: {mode!r}")
+
+    if mode in ("locked", "frozen"):
+        if not target.is_file():
+            raise LockfileError(
+                f"Lockfile required in {mode} mode, but none found at {target}. "
+                "Generate one first with `pyfront deps lock`."
+            )
+        try:
+            lock = load_lockfile(target)
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise LockfileError(f"Unreadable or corrupt lockfile at {target}: {exc}") from exc
+
+        struct_errors = validate_lockfile_structure(lock)
+        if struct_errors:
+            raise LockfileError(
+                f"Structurally invalid lockfile at {target}: " + "; ".join(struct_errors)
+            )
+        if mode == "frozen":
+            return lock, None, False
+
+        freshness = check_lockfile_freshness(config, lock)
+        if not freshness.is_fresh:
+            raise LockfileDriftError(
+                f"Lockfile at {target} is out of date ({freshness.format_reasons()}). "
+                "Run `pyfront deps lock` to refresh it.",
+                freshness=freshness,
+            )
+        return lock, freshness, False
+
+    # mode == "auto"
+    if target.is_file():
+        try:
+            lock = load_lockfile(target)
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise LockfileError(f"Unreadable or corrupt lockfile at {target}: {exc}") from exc
+        struct_errors = validate_lockfile_structure(lock)
+        if struct_errors:
+            raise LockfileError(
+                f"Structurally invalid lockfile at {target}: " + "; ".join(struct_errors)
+            )
+        freshness = check_lockfile_freshness(config, lock)
+        if not freshness.is_fresh:
+            raise LockfileDriftError(
+                f"Lockfile at {target} is out of date ({freshness.format_reasons()}). "
+                "Update manually with `pyfront deps lock` rather than silently overwriting.",
+                freshness=freshness,
+            )
+        return lock, freshness, False
+
+    if not config.client.dependencies:
+        return None, None, False
+
+    if not write_new:
+        return None, None, False
+
+    lock = resolve_client_dependencies(
+        config,
+        pyodide_dir=pyodide_dir,
+        wheelhouse_dir=wheelhouse_dir,
+    )
+    write_lockfile(lock, target, lock_timeout=lock_timeout)
+    return lock, check_lockfile_freshness(config, lock), True
 
 
 def load_lockfile(path: Path) -> PyFrontLock:

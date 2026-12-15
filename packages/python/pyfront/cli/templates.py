@@ -73,11 +73,25 @@ Generated with PyFront (`template={template}`).
 
 ## Quickstart
 
+Start the development server (first run automatically provisions and verifies required
+Pyodide WebAssembly and client package caches):
+
 ```bash
-pyfront runtime fetch --project
+pyfront dev app:app
+```
+
+To pre-download and verify all project runtime dependencies explicitly ahead of time:
+
+```bash
+pyfront setup
+pyfront dev app:app --offline
+```
+
+Useful validation and diagnostics:
+
+```bash
 pyfront check app:app
 pyfront doctor
-pyfront dev app:app
 ```
 """
 

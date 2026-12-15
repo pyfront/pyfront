@@ -6,7 +6,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pyfront.browser_runtime.assets import PYODIDE_VERSION
 
@@ -46,6 +46,9 @@ class AppSection:
     client_entry: str | None = None
 
 
+ThreeMode = Literal["auto"] | bool
+
+
 @dataclass(frozen=True, slots=True)
 class RuntimeSection:
     python: str = "3.14"
@@ -53,6 +56,7 @@ class RuntimeSection:
     version: str = PYODIDE_VERSION
     snapshot_cache: bool = True
     cdn_fallback: bool = False
+    three: ThreeMode = "auto"
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,12 +146,23 @@ def parse_pyfront_toml_data(
             f"{sorted(SUPPORTED_PYTHON_MINORS)}."
         )
 
+    raw_three = rt_raw.get("three", "auto")
+    if isinstance(raw_three, bool):
+        three_mode: ThreeMode = raw_three
+    elif raw_three == "auto":
+        three_mode = "auto"
+    else:
+        raise DependencyConfigError(
+            f"Unsupported [runtime].three={raw_three!r}; expected 'auto', true, or false."
+        )
+
     rt_sec = RuntimeSection(
         python=py_ver,
         engine=engine,
         version=rt_ver,
         snapshot_cache=bool(rt_raw.get("snapshot_cache", True)),
         cdn_fallback=bool(rt_raw.get("cdn_fallback", False)),
+        three=three_mode,
     )
 
     raw_deps = cli_raw.get("dependencies", [])

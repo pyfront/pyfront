@@ -1,9 +1,10 @@
-"""Structured diagnostics engine powering `pyfront doctor`."""
+"""Structured read-only diagnostics engine powering `pyfront doctor`."""
 
 from __future__ import annotations
 
 import importlib
 import importlib.util
+import json
 import platform
 import shutil
 import sys
@@ -12,8 +13,11 @@ from pathlib import Path
 from typing import Any
 
 from pyfront import __version__
+from pyfront.browser_runtime import assets as runtime_assets
 from pyfront.browser_runtime.assets import (
+    PYODIDE_MANIFEST_FILENAME,
     PYODIDE_VERSION,
+    THREE_MANIFEST_FILENAME,
     THREE_VERSION,
     get_bridge_asset,
     resolve_pyodide_dir,
@@ -24,8 +28,17 @@ from pyfront.browser_runtime.assets import (
 from pyfront.browser_runtime.boundary import collect_client_bundle
 from pyfront.browser_runtime.single_file import extract_single_file_client_bundle
 from pyfront.deps.cache import resolve_package_cache_dir, verify_client_packages
-from pyfront.deps.config import find_pyfront_toml, load_pyfront_toml
-from pyfront.deps.resolver import load_lockfile, locked_import_names, resolve_client_dependencies
+from pyfront.deps.config import PyFrontConfig, find_pyfront_toml, load_pyfront_toml
+from pyfront.deps.resolver import (
+    PyFrontLock,
+    check_lockfile_freshness,
+    load_lockfile,
+    locked_import_names,
+    resolve_client_dependencies,
+    validate_lockfile_structure,
+)
+from pyfront.provisioning.detect import detect_app_features
+from pyfront.provisioning.host import check_host_dependencies
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,13 +49,48 @@ class DoctorCheck:
     hint: str | None = None
 
 
+def _check_runtime_manifest(
+    runtime_dir: Path,
+    *,
+    manifest_filename: str,
+    version_key: str,
+    expected_version: str,
+    expected_files: dict[str, str],
+) -> tuple[bool, str | None]:
+    """Validate runtime manifest JSON if present (absent manifest is permitted for raw trees)."""
+    manifest_path = runtime_dir / manifest_filename
+    if not manifest_path.is_file():
+        return True, None
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError) as exc:
+        return False, f"Corrupt manifest {manifest_filename}: {exc}"
+    if not isinstance(data, dict):
+        return False, f"Invalid manifest {manifest_filename}: expected JSON object."
+    if (
+        "manifest_version" in data
+        and data["manifest_version"] != runtime_assets.MANIFEST_SCHEMA_VERSION
+    ):
+        return False, (
+            f"Unsupported manifest_version={data['manifest_version']!r} in {manifest_filename}"
+        )
+    if data.get(version_key) != expected_version:
+        return False, (
+            f"Manifest version mismatch in {manifest_filename}: "
+            f"expected {expected_version!r}, got {data.get(version_key)!r}"
+        )
+    if data.get("files") != expected_files:
+        return False, f"Manifest file map mismatch in {manifest_filename}"
+    return True, None
+
+
 def run_doctor(
     *,
     config_path: Path | None = None,
     pyodide_dir: str | Path | None = None,
     target: str | None = None,
 ) -> tuple[bool, list[DoctorCheck]]:
-    """Run real environment, checksum, lockfile, cache, and boundary checks."""
+    """Run strictly read-only environment, checksum, lockfile, host, and readiness checks."""
     checks: list[DoctorCheck] = []
 
     # 1. Python environment
@@ -70,75 +118,23 @@ def run_doctor(
         )
     )
 
-    # 3. Pyodide runtime availability & SHA-256 integrity
-    resolved = resolve_pyodide_dir(pyodide_dir)
-    if resolved is None:
-        checks.append(
-            DoctorCheck(
-                name="Pyodide runtime",
-                status="ERROR",
-                detail=f"Pyodide {PYODIDE_VERSION} assets not found locally",
-                hint="Run `pyfront runtime fetch`",
-            )
-        )
-        checks.append(
-            DoctorCheck(
-                name="Runtime checksums",
-                status="WARN",
-                detail="Skipped (Pyodide runtime not fetched yet)",
-                hint="Run `pyfront runtime fetch`",
-            )
-        )
-    else:
-        checks.append(
-            DoctorCheck(
-                name="Pyodide runtime",
-                status="OK",
-                detail=f"{PYODIDE_VERSION} at {resolved}",
-            )
-        )
-        sha_ok, errs = verify_pyodide_runtime(resolved)
-        checks.append(
-            DoctorCheck(
-                name="Runtime checksums",
-                status="OK" if sha_ok else "ERROR",
-                detail=(
-                    "All SHA-256 digests verified"
-                    if sha_ok
-                    else f"{len(errs)} verification error(s): {errs[0]}"
-                ),
-                hint=None if sha_ok else "Run `pyfront runtime fetch --force`",
-            )
-        )
+    # Load target application once if explicitly requested (without side-effect provisioning)
+    app_obj: Any = None
+    target_error: str | None = None
+    if target:
+        mod_name, attr_name = target.split(":", 1) if ":" in target else (target, "app")
+        if "" not in sys.path:
+            sys.path.insert(0, "")
+        try:
+            mod = importlib.import_module(mod_name)
+            app_obj = getattr(mod, attr_name)
+        except Exception as exc:  # noqa: BLE001
+            target_error = str(exc)
 
-    # 3b. Optional Three.js 3D runtime check
-    resolved_three = resolve_three_dir()
-    if resolved_three is None:
-        checks.append(
-            DoctorCheck(
-                name="Three.js 3D runtime",
-                status="WARN",
-                detail=f"Optional Three.js {THREE_VERSION} assets not fetched",
-                hint="Run `pyfront runtime fetch --three` if using pyfront.graphics3d",
-            )
-        )
-    else:
-        tok, terrs = verify_three_runtime(resolved_three)
-        checks.append(
-            DoctorCheck(
-                name="Three.js 3D runtime",
-                status="OK" if tok else "ERROR",
-                detail=(
-                    f"{THREE_VERSION} verified at {resolved_three}"
-                    if tok
-                    else f"{len(terrs)} verification error(s): {terrs[0]}"
-                ),
-                hint=None if tok else "Run `pyfront runtime fetch --three --force`",
-            )
-        )
-
-    # 4. pyfront.toml & dependencies & lockfile
+    # 3. Project configuration (pyfront.toml) & read-only host dependency checks
     eff_toml = config_path or find_pyfront_toml(Path.cwd())
+    cfg: PyFrontConfig | None = None
+    cfg_error: str | None = None
     if eff_toml is None or not eff_toml.is_file():
         checks.append(
             DoctorCheck(
@@ -158,28 +154,281 @@ def run_doctor(
                     detail=f"{eff_toml} (app={cfg.app.name}, {dep_cnt} client dep(s))",
                 )
             )
-            lock_path = cfg.project_dir / "pyfront.lock.json"
-            if cfg.client.dependencies and not lock_path.is_file():
+        except Exception as exc:  # noqa: BLE001
+            cfg_error = str(exc)
+            checks.append(
+                DoctorCheck(
+                    name="Project configuration",
+                    status="ERROR",
+                    detail=cfg_error,
+                    hint="Fix pyfront.toml syntax or server/client dependency separation.",
+                )
+            )
+
+    if cfg is not None:
+        host_issues = check_host_dependencies(cfg.server.dependencies)
+        if not host_issues:
+            checks.append(
+                DoctorCheck(
+                    name="Host Python dependencies",
+                    status="OK",
+                    detail="No [server].dependencies declared",
+                )
+            )
+        else:
+            bad_host = [h for h in host_issues if h.status in ("missing", "incompatible")]
+            unknown_host = [h for h in host_issues if h.status == "unknown"]
+            if bad_host:
+                details = "; ".join(f"{h.requirement} ({h.status})" for h in bad_host)
+                checks.append(
+                    DoctorCheck(
+                        name="Host Python dependencies",
+                        status="ERROR",
+                        detail=details,
+                        hint=(
+                            "Run `uv sync` or `python -m pip install -e .` "
+                            "(PyFront never mutates host packages)"
+                        ),
+                    )
+                )
+            elif unknown_host:
+                details = "; ".join(h.message for h in unknown_host)
+                checks.append(
+                    DoctorCheck(
+                        name="Host Python dependencies",
+                        status="WARN",
+                        detail=details,
+                        hint="Verify conditional markers manually with `uv sync`.",
+                    )
+                )
+            else:
+                checks.append(
+                    DoctorCheck(
+                        name="Host Python dependencies",
+                        status="OK",
+                        detail=f"All {len(host_issues)} declared server dependency(ies) satisfied",
+                    )
+                )
+
+    # 4. Pyodide runtime availability, manifest validity & SHA-256 integrity
+    proj_pyodide_dir = (
+        (cfg.project_dir / ".pyfront" / "runtime" / "pyodide" / PYODIDE_VERSION).resolve()
+        if (pyodide_dir is None and cfg is not None)
+        else None
+    )
+    resolved = resolve_pyodide_dir(
+        proj_pyodide_dir
+        if (proj_pyodide_dir is not None and proj_pyodide_dir.is_dir())
+        else pyodide_dir
+    )
+    if resolved is None:
+        checks.append(
+            DoctorCheck(
+                name="Pyodide runtime",
+                status="ERROR",
+                detail=(
+                    f"Pyodide {PYODIDE_VERSION} assets not found locally "
+                    "(missing, auto-recoverable)"
+                ),
+                hint="Run `pyfront setup` (or `pyfront dev app:app`)",
+            )
+        )
+        checks.append(
+            DoctorCheck(
+                name="Runtime checksums",
+                status="WARN",
+                detail="Skipped (Pyodide runtime not cached yet)",
+                hint="Run `pyfront setup`",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                name="Pyodide runtime",
+                status="OK",
+                detail=f"{PYODIDE_VERSION} at {resolved}",
+            )
+        )
+        man_ok, man_err = _check_runtime_manifest(
+            resolved,
+            manifest_filename=PYODIDE_MANIFEST_FILENAME,
+            version_key="pyodide_version",
+            expected_version=PYODIDE_VERSION,
+            expected_files=runtime_assets.PYODIDE_FILE_SHA256,
+        )
+        sha_ok, errs = verify_pyodide_runtime(resolved)
+        if not man_ok:
+            checks.append(
+                DoctorCheck(
+                    name="Runtime checksums",
+                    status="ERROR",
+                    detail=man_err or "Corrupt Pyodide manifest",
+                    hint="Run `pyfront setup --force`",
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    name="Runtime checksums",
+                    status="OK" if sha_ok else "ERROR",
+                    detail=(
+                        "All SHA-256 digests verified"
+                        if sha_ok
+                        else f"{len(errs)} verification error(s): {errs[0]}"
+                    ),
+                    hint=None if sha_ok else "Run `pyfront setup --force`",
+                )
+            )
+
+    # 5. Three.js requirement detection & runtime integrity check
+    three_required = False
+    three_reason = "Optional Three.js not required by project"
+    if cfg is not None:
+        if cfg.runtime.three is True:
+            three_required = True
+            three_reason = "Explicitly required by [runtime].three = true"
+        elif cfg.runtime.three is False:
+            three_required = False
+            three_reason = "Explicitly disabled by [runtime].three = false"
+        else:
+            try:
+                entry_path: Path | None = None
+                if cfg.app.client_entry:
+                    cand = (cfg.project_dir / cfg.app.client_entry).resolve()
+                    if cand.is_file():
+                        entry_path = cand
+                feats = detect_app_features(app_obj=app_obj, client_file=entry_path)
+                three_required = feats.needs_three
+                three_reason = feats.three_reason
+            except Exception as exc:  # noqa: BLE001
+                three_reason = f"Feature detection skipped: {exc}"
+    elif app_obj is not None:
+        try:
+            feats = detect_app_features(app_obj=app_obj)
+            three_required = feats.needs_three
+            three_reason = feats.three_reason
+        except Exception:  # noqa: BLE001
+            pass
+
+    proj_three_dir = (
+        (cfg.project_dir / ".pyfront" / "runtime" / "three" / THREE_VERSION).resolve()
+        if cfg is not None
+        else None
+    )
+    resolved_three = resolve_three_dir(
+        proj_three_dir if (proj_three_dir is not None and proj_three_dir.is_dir()) else None
+    )
+    if resolved_three is None:
+        if three_required:
+            checks.append(
+                DoctorCheck(
+                    name="Three.js 3D runtime",
+                    status="ERROR",
+                    detail=(
+                        f"Three.js {THREE_VERSION} required ({three_reason}) "
+                        "but missing (auto-recoverable)"
+                    ),
+                    hint="Run `pyfront setup --with-three` (or `pyfront dev app:app`)",
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    name="Three.js 3D runtime",
+                    status="OK",
+                    detail=f"Optional Three.js {THREE_VERSION} not required by project",
+                )
+            )
+    else:
+        t_man_ok, t_man_err = _check_runtime_manifest(
+            resolved_three,
+            manifest_filename=THREE_MANIFEST_FILENAME,
+            version_key="version",
+            expected_version=THREE_VERSION,
+            expected_files=runtime_assets.THREE_FILE_SHA256,
+        )
+        tok, terrs = verify_three_runtime(resolved_three)
+        if not t_man_ok:
+            checks.append(
+                DoctorCheck(
+                    name="Three.js 3D runtime",
+                    status="ERROR",
+                    detail=t_man_err or "Corrupt Three.js manifest",
+                    hint="Run `pyfront setup --with-three --force`",
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    name="Three.js 3D runtime",
+                    status="OK" if tok else "ERROR",
+                    detail=(
+                        f"{THREE_VERSION} verified at {resolved_three}"
+                        if tok
+                        else f"{len(terrs)} verification error(s): {terrs[0]}"
+                    ),
+                    hint=None if tok else "Run `pyfront setup --with-three --force`",
+                )
+            )
+
+    # 6. Lockfile structure, freshness/drift & browser wheel cache
+    lock: PyFrontLock | None = None
+    if cfg is not None and cfg_error is None:
+        lock_path = cfg.project_dir / "pyfront.lock.json"
+        if cfg.client.dependencies and not lock_path.is_file():
+            checks.append(
+                DoctorCheck(
+                    name="Dependency lockfile",
+                    status="ERROR",
+                    detail="pyfront.lock.json missing for declared [client].dependencies",
+                    hint="Run `pyfront setup` or `pyfront deps lock`",
+                )
+            )
+        elif lock_path.is_file():
+            try:
+                lock = load_lockfile(lock_path)
+            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
                 checks.append(
                     DoctorCheck(
                         name="Dependency lockfile",
                         status="ERROR",
-                        detail="pyfront.lock.json missing for declared [client].dependencies",
+                        detail=f"Corrupt pyfront.lock.json: {exc}",
                         hint="Run `pyfront deps lock`",
                     )
                 )
-            elif lock_path.is_file():
-                lock = load_lockfile(lock_path)
-                checks.append(
-                    DoctorCheck(
-                        name="Dependency lockfile",
-                        status="OK",
-                        detail=(
-                            f"{lock_path} ({len(lock.packages)} package(s), "
-                            f"digest={lock.digest()})"
-                        ),
+            else:
+                struct_errs = validate_lockfile_structure(lock)
+                if struct_errs:
+                    checks.append(
+                        DoctorCheck(
+                            name="Dependency lockfile",
+                            status="ERROR",
+                            detail=f"Invalid lockfile structure: {'; '.join(struct_errs)}",
+                            hint="Run `pyfront deps lock`",
+                        )
                     )
-                )
+                else:
+                    freshness = check_lockfile_freshness(cfg, lock)
+                    if not freshness.is_fresh:
+                        checks.append(
+                            DoctorCheck(
+                                name="Dependency lockfile",
+                                status="ERROR",
+                                detail=f"Lockfile drift detected: {freshness.format_reasons()}",
+                                hint="Run `pyfront deps lock` (or `pyfront setup`)",
+                            )
+                        )
+                    else:
+                        checks.append(
+                            DoctorCheck(
+                                name="Dependency lockfile",
+                                status="OK",
+                                detail=(
+                                    f"{lock_path} ({len(lock.packages)} package(s), "
+                                    f"digest={lock.digest()})"
+                                ),
+                            )
+                        )
                 if lock.packages:
                     cdir = resolve_package_cache_dir(
                         cfg.project_dir, pyodide_version=lock.pyodide_version
@@ -190,7 +439,7 @@ def run_doctor(
                                 name="Client dependency cache",
                                 status="ERROR",
                                 detail="Local client wheel cache not populated",
-                                hint="Run `pyfront deps fetch`",
+                                hint="Run `pyfront setup` or `pyfront deps fetch`",
                             )
                         )
                     else:
@@ -200,88 +449,89 @@ def run_doctor(
                                 name="Client dependency cache",
                                 status="OK" if diag.ready else "ERROR",
                                 detail=diag.format_summary().replace("\n", "; "),
-                                hint=None if diag.ready else "Run `pyfront deps fetch`",
+                                hint=(
+                                    None
+                                    if diag.ready
+                                    else "Run `pyfront setup` or `pyfront deps fetch`"
+                                ),
                             )
                         )
-            else:
-                checks.append(
-                    DoctorCheck(
-                        name="Dependency lockfile",
-                        status="OK",
-                        detail="No client dependencies declared",
-                    )
-                )
-
-            # Optional boundary check if client_entry declared or target given
-            if cfg.app.client_entry:
-                entry = (cfg.project_dir / cfg.app.client_entry).resolve()
-                allowed = (
-                    locked_import_names(load_lockfile(lock_path))
-                    if lock_path.is_file()
-                    else (
-                        locked_import_names(
-                            resolve_client_dependencies(cfg, pyodide_dir=resolved)
-                        )
-                        if cfg.client.dependencies and resolved is not None
-                        else None
-                    )
-                )
-                try:
-                    mod, files = collect_client_bundle(entry, allowed_packages=allowed)
-                    checks.append(
-                        DoctorCheck(
-                            name="Client/server boundaries",
-                            status="OK",
-                            detail=f"Verified entry={mod} ({len(files)} file(s))",
-                        )
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    checks.append(
-                        DoctorCheck(
-                            name="Client/server boundaries",
-                            status="ERROR",
-                            detail=str(exc),
-                            hint="Move server imports/secrets to app.py / @app.server",
-                        )
-                    )
-        except Exception as exc:  # noqa: BLE001
+        else:
             checks.append(
                 DoctorCheck(
-                    name="Project configuration",
-                    status="ERROR",
-                    detail=str(exc),
-                    hint="Fix pyfront.toml syntax or server/client dependency separation.",
+                    name="Dependency lockfile",
+                    status="OK",
+                    detail="No client dependencies declared",
                 )
             )
 
-    # 5. Optional explicit import target check (`app:app`)
+        # Client/server boundary validation
+        if cfg.app.client_entry:
+            entry = (cfg.project_dir / cfg.app.client_entry).resolve()
+            allowed = (
+                locked_import_names(lock)
+                if lock is not None
+                else (
+                    locked_import_names(resolve_client_dependencies(cfg, pyodide_dir=resolved))
+                    if cfg.client.dependencies and resolved is not None
+                    else (() if not cfg.client.dependencies else None)
+                )
+            )
+            try:
+                mod, files = collect_client_bundle(entry, allowed_packages=allowed)
+                checks.append(
+                    DoctorCheck(
+                        name="Client/server boundaries",
+                        status="OK",
+                        detail=f"Verified entry={mod} ({len(files)} file(s))",
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001
+                checks.append(
+                    DoctorCheck(
+                        name="Client/server boundaries",
+                        status="ERROR",
+                        detail=str(exc),
+                        hint="Move server imports/secrets to app.py / @app.server",
+                    )
+                )
+
+    # 7. Optional explicit import target check (`app:app`)
     if target:
-        mod_name, attr_name = target.split(":", 1) if ":" in target else (target, "app")
-        if "" not in sys.path:
-            sys.path.insert(0, "")
-        try:
-            mod = importlib.import_module(mod_name)
-            app_obj = getattr(mod, attr_name)
-            if getattr(app_obj, "client_file", None):
-                _, files = collect_client_bundle(Path(app_obj.client_file))
-                detail = f"{target} valid ({len(files)} client file(s))"
-            elif getattr(app_obj, "pages", None):
-                _, files, _ = extract_single_file_client_bundle(app_obj)
-                detail = f"{target} valid single-file ({len(files)} client file(s))"
-            else:
-                detail = f"{target} loaded (runtime={getattr(app_obj, 'runtime', 'unknown')})"
-            checks.append(DoctorCheck(name="Target application", status="OK", detail=detail))
-        except Exception as exc:  # noqa: BLE001
+        if target_error is not None or app_obj is None:
             checks.append(
                 DoctorCheck(
                     name="Target application",
                     status="ERROR",
-                    detail=str(exc),
+                    detail=target_error or f"Target {target!r} resolved to None.",
                     hint="Run `pyfront check <target>` for full details.",
                 )
             )
+        else:
+            try:
+                app_client_file = getattr(app_obj, "client_file", None)
+                if app_client_file:
+                    _, files = collect_client_bundle(Path(app_client_file))
+                    detail = f"{target} valid ({len(files)} client file(s))"
+                elif getattr(app_obj, "pages", None):
+                    _, files, _ = extract_single_file_client_bundle(app_obj)
+                    detail = f"{target} valid single-file ({len(files)} client file(s))"
+                else:
+                    detail = (
+                        f"{target} loaded (runtime={getattr(app_obj, 'runtime', 'unknown')})"
+                    )
+                checks.append(DoctorCheck(name="Target application", status="OK", detail=detail))
+            except Exception as exc:  # noqa: BLE001
+                checks.append(
+                    DoctorCheck(
+                        name="Target application",
+                        status="ERROR",
+                        detail=str(exc),
+                        hint="Run `pyfront check <target>` for full details.",
+                    )
+                )
 
-    # 6. Headless Playwright / browser E2E capability note
+    # 8. Optional Playwright E2E tooling
     pw_spec = importlib.util.find_spec("playwright")
     uv_exe = shutil.which("uv")
     if pw_spec is not None:
@@ -299,6 +549,28 @@ def run_doctor(
                 status="WARN",
                 detail="Optional Playwright dev dependency not installed",
                 hint="Install dev dependencies (`uv sync --extra dev`) for browser profiling/tests",
+            )
+        )
+
+    # 9. Overall provisioning readiness summary
+    blocking = [c for c in checks if c.status == "ERROR"]
+    if not blocking:
+        checks.append(
+            DoctorCheck(
+                name="Provisioning readiness",
+                status="OK",
+                detail="All required project resources are verified and ready to run",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                name="Provisioning readiness",
+                status="ERROR",
+                detail=(
+                    f"{len(blocking)} blocking issue(s) must be resolved before startup"
+                ),
+                hint="Follow the suggested actions above (or run `pyfront setup`).",
             )
         )
 
@@ -322,4 +594,4 @@ def format_doctor_report(checks: list[DoctorCheck]) -> str:
 
 
 def doctor_as_json(ok: bool, checks: list[DoctorCheck]) -> dict[str, Any]:
-    return {"ok": ok, "checks": [asdict(c) for c in checks]}
+    return {"ok": ok, "ready": ok, "checks": [asdict(c) for c in checks]}

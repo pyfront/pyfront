@@ -203,6 +203,16 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
         for mod_name in ("__init__.py", "core.py", "geometry.py", "materials.py", "math3d.py"):
             assert f"pyfront/browser_runtime/client/graphics3d/{mod_name}" in names
         assert "pyfront/graphics3d/__init__.py" in names
+        for prov_mod in (
+            "__init__.py",
+            "models.py",
+            "locks.py",
+            "detect.py",
+            "host.py",
+            "engine.py",
+            "ui.py",
+        ):
+            assert f"pyfront/provisioning/{prov_mod}" in names
         forbidden_wheel = (
             ".venv",
             ".pyfront",
@@ -211,6 +221,10 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
             ".env",
             ".pem",
             ".key",
+            "pyfront_brand_assets",
+            "docs/assets",
+            "pyfront-horizontal",
+            "pyfront-symbol",
         )
         for forbidden in forbidden_wheel:
             assert not any(forbidden in n for n in names), f"Unexpected {forbidden} in wheel"
@@ -280,6 +294,9 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
     )
 
     pyfront_cli = str(_venv_exe(wheel_venv, "pyfront"))
+    assert "setup" in _run([pyfront_cli, "--help"], cwd=wheel_work, env=env).stdout
+    assert "--with-three" in _run([pyfront_cli, "setup", "--help"], cwd=wheel_work, env=env).stdout
+    assert "--no-auto-setup" in _run([pyfront_cli, "dev", "--help"], cwd=wheel_work, env=env).stdout
     info_out = _run([pyfront_cli, "info"], cwd=wheel_work, env=env).stdout
     assert "0.1.0a0" in info_out
 

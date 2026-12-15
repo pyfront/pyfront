@@ -1,3 +1,11 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/pyfront-horizontal-white-transparent.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/pyfront-horizontal-black-transparent.png" />
+    <img alt="PyFront" src="docs/assets/brand/pyfront-horizontal-black-transparent.png" width="320" />
+  </picture>
+</p>
+
 # PyFront
 
 > **Project Status: Alpha (`0.1.0a0` — Not Yet Published on PyPI)**\
@@ -19,7 +27,7 @@ Developers write normal Python components, reactive state, routers, forms, 2D dr
 
 - **PyFront owns the framework:** Component model (`Page`, `Column`, `Row`, `For`, `Show`, `@component`), fine-grained reactivity (`state`, `computed`, `effect`), multipage routing (`Router`, nested `Outlet`, guards, lifecycle hooks `on_mount`/`ErrorBoundary`), `Form` validation, browser APIs (`storage`, `clipboard`, `upload`, observers), 2D Canvas (`pyfront.graphics`), native SVG (`pyfront.svg`), and 3D (`pyfront.graphics3d`) belong to PyFront's Python API.
 - **Internal JS stays internal:** PyFront uses a small internal browser interoperability layer (`packages/python/pyfront/browser_runtime/bridge/` and Three.js `0.187.0` internally for WebGL2) for DOM patching, Worker startup, Canvas/SVG/WebGL rendering, and browser APIs. Ordinary PyFront application developers write Python, not JavaScript, React, or SolidJS.
-- **Zero-CDN self-hosted runtime:** `pyfront runtime fetch` downloads and SHA-512/SHA-256 verifies pinned **Pyodide `314.0.8`** (and optional **Three.js `0.187.0`** with `--three`) locally so apps run offline without external CDNs.
+- **Zero-CDN self-hosted runtime:** `pyfront dev` (and `pyfront setup`) automatically downloads, caches, and SHA-512/SHA-256 verifies pinned **Pyodide `314.0.8`**, declared browser packages, and optional **Three.js `0.187.0`** locally so apps run offline without external CDNs.
 
 ---
 
@@ -56,37 +64,47 @@ Developers write normal Python components, reactive state, routers, forms, 2D dr
 - **Python `>=3.11`** (`3.11` and `3.14` tested on Windows 11)
 - A modern desktop browser with WebAssembly, Web Workers, and IndexedDB
 
-### 1. Install PyFront Locally and Fetch Self-Hosted Runtime Assets
+### 1. Install PyFront Locally
 
-*(PyFront `0.1.0a0` is not yet published on PyPI. Once published, install the canonical **`pyfront-web`** distribution via `pip install pyfront-web` / `uv pip install pyfront-web` while continuing to use `import pyfront` and the `pyfront` CLI. Currently, install from this source repository or a locally built `.whl` / `.tar.gz` archive.)*
+*(PyFront `0.1.0a0` is currently pre-release alpha. Install from TestPyPI / built `.whl` / source repository with `pip` or `uv`:)*
 
 ```bash
 git clone https://github.com/pyfront/pyfront.git
 cd pyfront
 uv sync --locked
-pyfront runtime fetch
 ```
 
-*(Optional for `pyfront.graphics3d` 3D scenes:)*
-
-```bash
-pyfront runtime fetch --three
-pyfront runtime verify --three
-pyfront doctor
-```
-
-> **Windows Note:** PowerShell/CMD users work identically with `python -m venv .venv` + `.venv\Scripts\activate` or `uv venv`. Runtime assets cache under `%LOCALAPPDATA%\pyfront\runtime\` on Windows and `~/.cache/pyfront/runtime/` on Linux/macOS (or `.pyfront/runtime/` with `--project`).
+*(Once published on production PyPI, install `pyfront-web` via `pip install pyfront-web` or `uv pip install pyfront-web` while continuing to use `import pyfront` and the `pyfront` CLI.)*
 
 ### 2. Scaffold and Run Your First App
 
 ```bash
 pyfront create my-app --template minimal
 cd my-app
-pyfront check app:app
 pyfront dev app:app
 ```
 
-Open `http://127.0.0.1:8000` in your browser. `pyfront create` also supports `multipage`, `dashboard`, `ai`, and `advanced` templates.
+On the first `pyfront dev app:app` run, PyFront automatically checks `[server].dependencies`, prepares and SHA-256 verifies **Pyodide `314.0.8`**, resolves and caches any declared `[client].dependencies`, detects whether optional **Three.js `0.187.0`** is needed, and starts the server. Subsequent runs reuse verified shared caches in milliseconds.
+
+To prepare resources explicitly ahead of time (for CI, Docker, or offline work):
+
+```bash
+pyfront setup
+pyfront doctor
+pyfront dev app:app --offline
+```
+
+> **Cache Locations:** By default, PyFront shares verified runtime and wheel caches across projects under `%LOCALAPPDATA%\pyfront\` on Windows and `${XDG_CACHE_HOME:-~/.cache}/pyfront/` on Linux/macOS. Pass `--project` to `pyfront setup` to store assets locally inside `.pyfront/` instead.
+
+### Dependency Model
+
+PyFront separates five distinct dependency classes rather than mixing browser and server environments:
+
+1. **Host Python dependencies (`[server].dependencies` / `pyproject.toml`):** Managed by `uv` or `pip`. PyFront validates them read-only and never silently modifies your Python environment.
+2. **Pyodide browser runtime (`314.0.8`):** Automatically downloaded, integrity-verified, and cached by `pyfront setup` and `pyfront dev`.
+3. **Browser Python dependencies (`[client].dependencies`):** Resolved against the pinned Pyodide package catalog or local pure-Python wheels into `pyfront.lock.json` (arbitrary PyPI native extensions cannot run in WebAssembly).
+4. **Three.js (`0.187.0`, optional):** Provisioned automatically when `[runtime].three = "auto"` and client AST detects `View3D` / `pyfront.graphics3d`, or when `[runtime].three = true` / `--with-three` is specified.
+5. **Development tools (`pytest`, `playwright`, `ruff`, `pyright`):** Optional dev tooling outside automatic runtime provisioning.
 
 ### 3. Single-File Example (`app.py`)
 
@@ -141,11 +159,12 @@ pyfront dev app:app --reload
 | Command | Purpose |
 |---|---|
 | `pyfront create <name> [--template ...]` | Scaffold a starter project (`minimal`, `multipage`, `dashboard`, `ai`, `advanced`). |
-| `pyfront dev <module:app> [--reload]` | Launch the Uvicorn/Starlette ASGI app with self-hosted runtime serving. |
+| `pyfront setup [target] [--all] [--project] [--offline] [--locked\|--frozen]` | Pre-download and SHA-256 verify runtime assets and client dependencies cleanly. |
+| `pyfront dev <module:app> [--reload] [--offline] [--no-auto-setup] [--locked\|--frozen] [--with-three]` | Provision missing project resources (unless disabled) and launch Uvicorn/Starlette. |
 | `pyfront check <target>` | Run static AST client/server boundary verification & dependency checks. |
-| `pyfront runtime [status\|fetch\|verify] [--three]` | Download and SHA-256 verify self-hosted Pyodide `314.0.8` or Three.js `0.187.0`. |
+| `pyfront runtime [status\|fetch\|verify] [--three]` | Low-level inspection/fetch of self-hosted Pyodide `314.0.8` or Three.js `0.187.0`. |
 | `pyfront deps [lock\|fetch\|check]` | Resolve `pyfront.toml` browser dependencies into `pyfront.lock.json` and local wheel cache. |
-| `pyfront doctor` | Inspect runtime cache integrity, dependency locks, and app target readiness. |
+| `pyfront doctor` | Run read-only diagnostics on runtimes, manifests, lockfile drift, host deps, and readiness. |
 | `pyfront profile <module:app>` | Measure cold/warm browser startup latency (when Playwright Chromium is installed). |
 | `pyfront info` | Print PyFront version, Python path, and host OS details. |
 
