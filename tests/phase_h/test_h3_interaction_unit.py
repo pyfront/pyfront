@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 import pyfront as pf
@@ -290,4 +292,126 @@ def test_svg_spatial_index_invalidation_and_query_accuracy() -> None:
     hits = ed.adapter.query_rect(BBox(0, 0, 80, 80), mode="intersect")
     assert all(isinstance(h, svg_mod.SVGNode) for h in hits)
     assert any(h.id == "sp-1" for h in hits)
+    ed.dispose()
+
+
+def test_svg_overlay_surgical_reconciliation_and_handle_identity() -> None:
+    rect = svg_mod.Rect(x=40, y=40, width=120, height=80, fill="#8B5CF6", id="s-rect")
+    guide_target = svg_mod.Rect(x=300, y=200, width=40, height=40, fill="#22C55E", id="s-other")
+    doc = svg_mod.SVG(rect, guide_target, width=460, height=320, view_box="0 0 460 320")
+    doc.to_dict()  # Simulate initial mount subtree registration before attaching patches
+    emitted: list[dict[str, Any]] = []
+    doc._mounted_root_id = doc.id
+    doc._emit_patch_cb = emitted.append
+
+    ed = pf.EditorController(doc, snap_guides=True)
+    assert isinstance(ed.adapter, SVGAdapter)
+    emitted.clear()
+
+    # 1. Initial pointerdown inserts the overlay group and 11 handle/outline nodes exactly once
+    ed.handle_pointer_down(svg_mod.SVGEvent("pointerdown", target_id=doc.id, svg_x=70, svg_y=70))
+    ov = doc.find_node("__pf_editor_overlay__")
+    assert isinstance(ov, svg_mod.SVGGroup)
+    se_node = next(
+        ch for ch in ov.children if ch.raw_attrs.get("data-pf-handle") == "se"
+    )
+    se_id = se_node.id
+    se_inserts = [
+        op
+        for op in emitted
+        if op["op"] == "svg_insert"
+        and op["node"].get("attrs", {}).get("data-pf-handle") == "se"
+    ]
+    se_removes = [op for op in emitted if op["op"] == "svg_remove" and op["target_id"] == se_id]
+    assert len(se_inserts) == 1
+    assert se_removes == []
+
+    # 2. Dragging across multiple pointermove events updates SE handle attrs in place (0 churn)
+    emitted.clear()
+    ed.handle_pointer_move(svg_mod.SVGEvent("pointermove", target_id=doc.id, svg_x=90, svg_y=85))
+    ed.handle_pointer_move(svg_mod.SVGEvent("pointermove", target_id=doc.id, svg_x=110, svg_y=95))
+    assert not [op for op in emitted if op["op"] in ("svg_insert", "svg_remove")]
+    se_attr_updates = [
+        op for op in emitted if op["op"] == "svg_set_attr" and op["target_id"] == se_id
+    ]
+    assert any(op["attr"] == "x" and float(op["value"]) > 190 for op in se_attr_updates)
+    assert next(ch for ch in ov.children if ch.raw_attrs.get("data-pf-handle") == "se") is se_node
+
+    # 3. Completing drag (pointerup + history record) preserves SE node identity
+    # without emitting overlay insert/remove churn
+    emitted.clear()
+    ed.handle_pointer_up(svg_mod.SVGEvent("pointerup", target_id=doc.id, svg_x=110, svg_y=95))
+    assert next(ch for ch in ov.children if ch.raw_attrs.get("data-pf-handle") == "se") is se_node
+    assert emitted == []
+
+    # 4. Repeating refresh_overlay with identical state emits 0 patch ops
+    ed.refresh_overlay()
+    assert emitted == []
+
+    # 5. Resize from SE handle keeps handle identity & updates rectangle dimensions cleanly
+    se_x = float(se_node.raw_attrs["x"]) + float(se_node.raw_attrs["width"]) * 0.5
+    se_y = float(se_node.raw_attrs["y"]) + float(se_node.raw_attrs["height"]) * 0.5
+    emitted.clear()
+    ed.handle_pointer_down(
+        svg_mod.SVGEvent("pointerdown", target_id=se_id, handle="se", svg_x=se_x, svg_y=se_y)
+    )
+    ed.handle_pointer_move(
+        svg_mod.SVGEvent(
+            "pointermove", target_id=doc.id, handle="se", svg_x=se_x + 35, svg_y=se_y + 20
+        )
+    )
+    ed.handle_pointer_up(
+        svg_mod.SVGEvent(
+            "pointerup", target_id=doc.id, handle="se", svg_x=se_x + 35, svg_y=se_y + 20
+        )
+    )
+    assert float(rect.raw_attrs["width"]) > 140
+    assert next(ch for ch in ov.children if ch.raw_attrs.get("data-pf-handle") == "se") is se_node
+    assert not [op for op in emitted if op["op"] in ("svg_insert", "svg_remove")]
+
+    # 6. Snap guides appear when aligned to guide_target center and remove cleanly on release
+    emitted.clear()
+    ed.handle_pointer_down(
+        svg_mod.SVGEvent(
+            "pointerdown",
+            target_id=rect.id,
+            svg_x=float(rect.raw_attrs["x"]) + 10,
+            svg_y=float(rect.raw_attrs["y"]) + 10,
+        )
+    )
+    cur_box = rect.world_bounds()
+    dx_align = guide_target.world_bounds().cx - cur_box.cx
+    ed.handle_pointer_move(
+        svg_mod.SVGEvent(
+            "pointermove",
+            target_id=doc.id,
+            svg_x=float(rect.raw_attrs["x"]) + 10 + dx_align,
+            svg_y=float(rect.raw_attrs["y"]) + 10,
+        )
+    )
+    assert len(ed.adapter._overlay_guides) == 1
+    ed.handle_pointer_up(
+        svg_mod.SVGEvent(
+            "pointerup",
+            target_id=doc.id,
+            svg_x=float(rect.raw_attrs["x"]) + 10 + dx_align,
+            svg_y=float(rect.raw_attrs["y"]) + 10,
+        )
+    )
+    assert ed.adapter._overlay_guides == []
+    assert next(ch for ch in ov.children if ch.raw_attrs.get("data-pf-handle") == "se") is se_node
+
+    # 7. Marquee select & undo/redo preserve handle lifecycle, and clear removes overlay cleanly
+    ed.selection.clear()
+    assert ov.children == []
+    ed.handle_pointer_down(svg_mod.SVGEvent("pointerdown", target_id=doc.id, svg_x=5, svg_y=5))
+    ed.handle_pointer_move(svg_mod.SVGEvent("pointermove", target_id=doc.id, svg_x=450, svg_y=310))
+    assert any(
+        op["op"] == "svg_insert" and op["node"].get("attrs", {}).get("stroke-dasharray") == "5 3"
+        for op in emitted
+    )
+    ed.handle_pointer_up(svg_mod.SVGEvent("pointerup", target_id=doc.id, svg_x=450, svg_y=310))
+    assert len(ed.selection.selected_nodes) == 2
+    assert ed.history.undo()
+    assert ed.history.redo()
     ed.dispose()

@@ -74,6 +74,13 @@ def _format_svg_trs(tx: float, ty: float, rot: float, sx: float, sy: float) -> s
     return " ".join(parts) if parts else None
 
 
+def _sync_svg_attrs(node: svg_mod.SVGNode, attrs: dict[str, Any]) -> None:
+    """Update only changed SVG attributes so identical values emit zero DOM patches."""
+    for key, val in attrs.items():
+        if node.raw_attrs.get(key) != val:
+            node.set_attr(key, val)
+
+
 class CanvasAdapter:
     """Adapter bridging `SelectionManager`, `EditorController`, and `LayerManager` to `Canvas`."""
 
@@ -455,6 +462,9 @@ class SVGAdapter:
     def __init__(self, svg_doc: svg_mod.SVG) -> None:
         self.surface = svg_doc
         self._overlay_group: svg_mod.SVGGroup | None = None
+        self._overlay_nodes: dict[str, svg_mod.SVGNode] = {}
+        self._overlay_guides: list[svg_mod.Line] = []
+        self._last_overlay_key: tuple[Any, ...] | None = None
         self._spatial_version: int = -1
         self._spatial_items: list[tuple[svg_mod.SVGNode, BBox, Matrix2D]] | None = None
         self._spatial_cells: dict[tuple[int, int], list[int]] = {}
@@ -805,6 +815,8 @@ class SVGAdapter:
             existing = self.get_node(_OVERLAY_LAYER_ID)
             if isinstance(existing, svg_mod.SVGGroup):
                 self._overlay_group = existing
+                if existing.children and not self._overlay_nodes and not self._overlay_guides:
+                    existing.clear()
         if self._overlay_group is None:
             self._overlay_group = svg_mod.SVGGroup(
                 id=_OVERLAY_LAYER_ID,
@@ -812,101 +824,198 @@ class SVGAdapter:
             )
             self.surface.add(self._overlay_group)
         ov = self._overlay_group
-        ov.clear()
+
         if not spec:
+            if ov.children or self._overlay_nodes or self._overlay_guides:
+                ov.clear()
+                self._overlay_nodes.clear()
+                self._overlay_guides.clear()
+            self._last_overlay_key = None
             return
 
         zoom = max(0.1, float(spec.get("zoom", 1.0)))
+        box: BBox | None = spec.get("box")
+        handles = tuple(spec.get("handles", ()))
+        rot = spec.get("rotate_handle")
+        marquee: BBox | None = spec.get("marquee")
+        guides = tuple(spec.get("guides", ()))
+        overlay_key = (zoom, box, handles, rot, marquee, guides)
+        if ov.parent is self.surface and overlay_key == self._last_overlay_key:
+            return
+
         inv_z = 1.0 / zoom
         sw = f"{1.5 * inv_z:g}"
-        box: BBox | None = spec.get("box")
+        desired: dict[str, tuple[Callable[[], svg_mod.SVGNode], dict[str, Any]]] = {}
+
         if box is not None:
-            ov.add(
-                svg_mod.Rect(
-                    x=box.x,
-                    y=box.y,
-                    width=box.width,
-                    height=box.height,
+            box_dash = f"{4 * inv_z:g} {3 * inv_z:g}"
+            desired["box"] = (
+                lambda bx=box, s_w=sw, d_a=box_dash: svg_mod.Rect(
+                    x=bx.x,
+                    y=bx.y,
+                    width=bx.width,
+                    height=bx.height,
                     fill="none",
                     stroke="#38BDF8",
-                    stroke_width=sw,
-                    stroke_dasharray=f"{4 * inv_z:g} {3 * inv_z:g}",
+                    stroke_width=s_w,
+                    stroke_dasharray=d_a,
                     style={"pointer-events": "none"},
-                )
+                ),
+                {
+                    "x": box.x,
+                    "y": box.y,
+                    "width": box.width,
+                    "height": box.height,
+                    "stroke-width": sw,
+                    "stroke-dasharray": box_dash,
+                },
             )
             hs = 8.0 * inv_z
             half = hs * 0.5
-            for hname, hx, hy in spec.get("handles", ()):
-                ov.add(
-                    svg_mod.Rect(
-                        x=hx - half,
-                        y=hy - half,
-                        width=hs,
-                        height=hs,
-                        rx=1.5 * inv_z,
+            rx_val = 1.5 * inv_z
+            for hname, hx, hy in handles:
+                h_x = hx - half
+                h_y = hy - half
+                desired[f"handle:{hname}"] = (
+                    lambda hn=hname, px=h_x, py=h_y, sz=hs, r_x=rx_val, s_w=sw: svg_mod.Rect(
+                        x=px,
+                        y=py,
+                        width=sz,
+                        height=sz,
+                        rx=r_x,
                         fill="#FFFFFF",
                         stroke="#0284C7",
-                        stroke_width=sw,
-                        attrs={"data-pf-handle": hname},
+                        stroke_width=s_w,
+                        attrs={"data-pf-handle": hn},
                         style={"pointer-events": "all", "cursor": "pointer"},
-                    )
+                    ),
+                    {
+                        "x": h_x,
+                        "y": h_y,
+                        "width": hs,
+                        "height": hs,
+                        "rx": rx_val,
+                        "stroke-width": sw,
+                    },
                 )
-            rot = spec.get("rotate_handle")
             if rot is not None:
                 rx, ry, top_x, top_y = rot
-                ov.add(
-                    svg_mod.Line(
-                        x1=top_x,
-                        y1=top_y,
-                        x2=rx,
-                        y2=ry,
+                r_rad = 5.0 * inv_z
+                desired["rot_stem"] = (
+                    lambda x1=top_x, y1=top_y, x2=rx, y2=ry, s_w=sw: svg_mod.Line(
+                        x1=x1,
+                        y1=y1,
+                        x2=x2,
+                        y2=y2,
                         stroke="#38BDF8",
-                        stroke_width=sw,
+                        stroke_width=s_w,
                         style={"pointer-events": "none"},
-                    )
+                    ),
+                    {
+                        "x1": top_x,
+                        "y1": top_y,
+                        "x2": rx,
+                        "y2": ry,
+                        "stroke-width": sw,
+                    },
                 )
-                ov.add(
-                    svg_mod.Circle(
-                        cx=rx,
-                        cy=ry,
-                        r=5.0 * inv_z,
+                desired["rot_handle"] = (
+                    lambda cx=rx, cy=ry, rad=r_rad, s_w=sw: svg_mod.Circle(
+                        cx=cx,
+                        cy=cy,
+                        r=rad,
                         fill="#38BDF8",
                         stroke="#FFFFFF",
-                        stroke_width=sw,
+                        stroke_width=s_w,
                         attrs={"data-pf-handle": "rotate"},
                         style={"pointer-events": "all", "cursor": "grab"},
-                    )
+                    ),
+                    {
+                        "cx": rx,
+                        "cy": ry,
+                        "r": r_rad,
+                        "stroke-width": sw,
+                    },
                 )
 
-        marquee: BBox | None = spec.get("marquee")
         if marquee is not None:
-            ov.add(
-                svg_mod.Rect(
-                    x=marquee.x,
-                    y=marquee.y,
-                    width=marquee.width,
-                    height=marquee.height,
+            m_dash = f"{5 * inv_z:g} {3 * inv_z:g}"
+            desired["marquee"] = (
+                lambda mq=marquee, s_w=sw, d_a=m_dash: svg_mod.Rect(
+                    x=mq.x,
+                    y=mq.y,
+                    width=mq.width,
+                    height=mq.height,
                     fill="rgba(56, 189, 248, 0.12)",
                     stroke="#38BDF8",
-                    stroke_width=sw,
-                    stroke_dasharray=f"{5 * inv_z:g} {3 * inv_z:g}",
+                    stroke_width=s_w,
+                    stroke_dasharray=d_a,
                     style={"pointer-events": "none"},
-                )
+                ),
+                {
+                    "x": marquee.x,
+                    "y": marquee.y,
+                    "width": marquee.width,
+                    "height": marquee.height,
+                    "stroke-width": sw,
+                    "stroke-dasharray": m_dash,
+                },
             )
 
-        for gx1, gy1, gx2, gy2 in spec.get("guides", ()):
-            ov.add(
-                svg_mod.Line(
+        # Remove stale keyed nodes first so remaining handles preserve exact DOM identity.
+        for key in list(self._overlay_nodes):
+            if key not in desired:
+                old_node = self._overlay_nodes.pop(key)
+                if old_node.parent is ov:
+                    ov.remove(old_node)
+
+        for key, (factory, attr_updates) in desired.items():
+            existing_node = self._overlay_nodes.get(key)
+            if existing_node is not None and existing_node.parent is ov:
+                _sync_svg_attrs(existing_node, attr_updates)
+            else:
+                new_node = factory()
+                self._overlay_nodes[key] = new_node
+                ov.add(new_node)
+
+        # Reconcile snap-guide lines in place.
+        guide_sw = f"{1.2 * inv_z:g}"
+        guide_dash = f"{4 * inv_z:g} {3 * inv_z:g}"
+        while len(self._overlay_guides) > len(guides):
+            old_guide = self._overlay_guides.pop()
+            if old_guide.parent is ov:
+                ov.remove(old_guide)
+        for idx, (gx1, gy1, gx2, gy2) in enumerate(guides):
+            if idx < len(self._overlay_guides) and self._overlay_guides[idx].parent is ov:
+                _sync_svg_attrs(
+                    self._overlay_guides[idx],
+                    {
+                        "x1": gx1,
+                        "y1": gy1,
+                        "x2": gx2,
+                        "y2": gy2,
+                        "stroke-width": guide_sw,
+                        "stroke-dasharray": guide_dash,
+                    },
+                )
+            else:
+                line = svg_mod.Line(
                     x1=gx1,
                     y1=gy1,
                     x2=gx2,
                     y2=gy2,
                     stroke="#F43F5E",
-                    stroke_width=f"{1.2 * inv_z:g}",
-                    stroke_dasharray=f"{4 * inv_z:g} {3 * inv_z:g}",
+                    stroke_width=guide_sw,
+                    stroke_dasharray=guide_dash,
                     style={"pointer-events": "none"},
                 )
-            )
+                if idx < len(self._overlay_guides):
+                    self._overlay_guides[idx] = line
+                else:
+                    self._overlay_guides.append(line)
+                ov.add(line)
+
+        self._last_overlay_key = overlay_key
 
     def apply_viewport(self, vp: ViewportTransform) -> None:
         _, _, bw, bh = self._base_vb
@@ -1446,7 +1555,6 @@ class EditorController:
 
         self._gesture: _ActiveGesture | None = None
         self._active_guides: list[tuple[float, float, float, float]] = []
-        self._unsub = self.selection.subscribe(lambda _nodes: self.refresh_overlay())
         self._effect: Effect | None = Effect(self._sync_overlay_effect)
         self.adapter.attach_handlers(
             on_pointer_down=self.handle_pointer_down,
@@ -1779,6 +1887,8 @@ class EditorController:
                 for nid in g.snapshots
                 if self.adapter.get_node(nid) is not None
             }
+            had_guides = bool(self._active_guides)
+            self._active_guides.clear()
             if after != g.snapshots:
                 label_map = {"drag": "Move", "resize": "Resize", "rotate": "Rotate"}
                 self.history.record(
@@ -1789,8 +1899,10 @@ class EditorController:
                         label=label_map.get(g.mode, "Transform"),
                     )
                 )
-            self._active_guides.clear()
-            self.refresh_overlay()
+                if self._effect is None or self._effect._disposed:
+                    self.refresh_overlay()
+            elif had_guides:
+                self.refresh_overlay()
 
     def handle_pointer_up(self, ev: Any) -> None:
         self._finish_gesture(ev, cancelled=False)
@@ -1950,7 +2062,6 @@ class EditorController:
             self.refresh_overlay()
 
     def dispose(self) -> None:
-        self._unsub()
         if self._effect is not None:
             self._effect.dispose()
             self._effect = None
