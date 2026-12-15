@@ -1,12 +1,6 @@
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/pyfront-horizontal-white-transparent.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/pyfront-horizontal-black-transparent.png" />
-    <img alt="PyFront" src="docs/assets/brand/pyfront-horizontal-black-transparent.png" width="320" />
-  </picture>
+<p align="center">
+  <img src="docs/assets/brand/pyfront-repo-banner.png" alt="PyFront - Python-native Frontend Framework" width="100%">
 </p>
-
-# PyFront
 
 > **Project Status: Alpha (`0.1.0a0` — Not Yet Published on PyPI)**\
 > PyFront is under active early development (`Development Status :: 3 - Alpha`, licensed under **Apache License 2.0**). Public APIs may evolve before `1.0`, PyPI distribution is not live yet (install locally from source or built distributions below), and macOS/Safari WebKit and physical mobile hardware remain untested.

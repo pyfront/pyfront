@@ -636,21 +636,33 @@ def test_brand_assets_copied_faithfully_and_excluded_from_wheel() -> None:
     repo_root = Path(__file__).resolve().parents[2]
     src_dir = repo_root / "pyfront_brand_assets"
     dst_dir = repo_root / "docs" / "assets" / "brand"
-    expected_assets = (
-        "pyfront-horizontal-black-transparent.png",
-        "pyfront-horizontal-white-transparent.png",
-        "pyfront-symbol-black-transparent.png",
-        "pyfront-symbol-white-transparent.png",
-    )
+    canonical_sha256: dict[str, str] = {
+        "pyfront-horizontal-black-transparent.png": (
+            "50304fbab9e3728b03ab19b066c73b6ff5467f9507c18ccb5c04baa9b87e6aff"
+        ),
+        "pyfront-horizontal-white-transparent.png": (
+            "035d356fb9fb39c509a7b17b1d49bc60bccf20cc44a636e5536ea4d093037c7c"
+        ),
+        "pyfront-symbol-black-transparent.png": (
+            "5d17ef064d68c9b1aea22b1c10a822a2f6370e994ebf88972d410f98e3b5ab40"
+        ),
+        "pyfront-symbol-white-transparent.png": (
+            "9fea98ebae667de26969bcd65edadb23703180bc8d458a5150a26c3573d701af"
+        ),
+    }
 
-    for fname in expected_assets:
-        src = src_dir / fname
+    has_local_source = src_dir.is_dir()
+    for fname, expected_digest in canonical_sha256.items():
         dst = dst_dir / fname
-        assert src.is_file()
-        assert dst.is_file()
-        assert hashlib.sha256(src.read_bytes()).hexdigest() == hashlib.sha256(
-            dst.read_bytes()
-        ).hexdigest()
+        assert dst.is_file(), f"Missing canonical brand asset: {dst}"
+        dst_digest = hashlib.sha256(dst.read_bytes()).hexdigest()
+        assert dst_digest == expected_digest
+
+        # Untracked `pyfront_brand_assets/` exists only in local dev workspaces, not clean CI.
+        if has_local_source:
+            src = src_dir / fname
+            assert src.is_file()
+            assert hashlib.sha256(src.read_bytes()).hexdigest() == dst_digest
 
     # Check relative image paths in README.md and docs/INDEX.md resolve on disk
     readme_txt = (repo_root / "README.md").read_text(encoding="utf-8")
@@ -662,5 +674,7 @@ def test_brand_assets_copied_faithfully_and_excluded_from_wheel() -> None:
         assert (repo_root / "docs" / rel).is_file(), f"Broken image link in docs/INDEX.md: {rel}"
 
     # Brand images must not be inside Python package runtime tree
-    assert not list((repo_root / "packages" / "python" / "pyfront").rglob("*pyfront-horizontal*"))
-    assert not list((repo_root / "packages" / "python" / "pyfront").rglob("*pyfront-symbol*"))
+    pkg_dir = repo_root / "packages" / "python" / "pyfront"
+    assert not list(pkg_dir.rglob("*pyfront-horizontal*"))
+    assert not list(pkg_dir.rglob("*pyfront-symbol*"))
+    assert not list(pkg_dir.rglob("*pyfront-repo-banner*"))
