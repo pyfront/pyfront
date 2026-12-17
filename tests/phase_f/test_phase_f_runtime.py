@@ -84,6 +84,26 @@ def test_router_matching_nested_persistent_layout_and_guards() -> None:
     assert any("ADMIN" in repr(op) for op in batches[-1])
 
 
+def test_router_without_layout_updates_for_route_and_parameter_changes() -> None:
+    _TRANSPORT.configure(send_async=lambda *_a: None, initial_path="/")
+    router = pfc.Router()
+    router.add_route("/", lambda: pfc.Text("HOME"))
+    router.add_route("/about", lambda: pfc.Text("ABOUT"))
+    router.add_route("/users/{user_id:int}", lambda user_id: pfc.Text(f"USER:{user_id}"))
+
+    renderer, batches = _make_renderer()
+    renderer.mount(router())
+    assert "HOME" in repr(batches[-1])
+
+    pfc.navigate("/about")
+    assert any("ABOUT" in repr(op) for op in batches[-1])
+
+    pfc.navigate("/users/1")
+    assert any("USER:1" in repr(op) for op in batches[-1])
+    pfc.navigate("/users/2")
+    assert any("USER:2" in repr(op) for op in batches[-1])
+
+
 def test_context_provider_propagates_across_dynamic_updates() -> None:
     _TRANSPORT.configure(send_async=lambda *_a: None, initial_path="/")
     theme_ctx = pfc.create_context("default")

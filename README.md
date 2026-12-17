@@ -2,12 +2,14 @@
   <img src="docs/assets/brand/pyfront-repo-banner.png" alt="PyFront - Python-native Frontend Framework" width="100%">
 </p>
 
-> **Project Status: Alpha (`0.1.0a1` — Pre-Release Preparation)**\
-> PyFront is under active early development (`Development Status :: 3 - Alpha`, licensed under **Apache License 2.0**). Public APIs may evolve before `1.0`, production PyPI distribution is not published yet (install locally from source, built wheels, or TestPyPI once released), and macOS/Safari WebKit and physical mobile hardware remain untested.
+> **Project Status: Experimental Alpha (`0.1.0a2` local release candidate; not published)**\
+> PyFront is under active early development (`Development Status :: 3 - Alpha`, licensed under **Apache License 2.0**). Public APIs may evolve before `1.0`. The latest published PyPI version remains `0.1.0a1`. Playwright WebKit was tested on Windows; native Safari/macOS and physical mobile hardware remain unverified.
 
 **PyFront** is a Python-native full-stack frontend and graphics application framework where **Python executes frontend application logic in the browser** via WebAssembly (**Pyodide 314.0.8** inside a dedicated Web Worker), while the browser handles native DOM updates, styling, Canvas/SVG 2D graphics, and hardware-accelerated WebGL 3D rendering through a minimal internal JavaScript bridge.
 
 Developers write normal Python components, reactive state, routers, forms, 2D drawings, and interactive 3D scenes—without requiring React, SolidJS, manual JavaScript wiring, or npm toolchains for user applications.
+
+> Build modern interactive web applications using Python, including frontend logic that actually runs in the browser.
 
 ---
 
@@ -17,7 +19,7 @@ Developers write normal Python components, reactive state, routers, forms, 2D dr
 |---|---|---|---|
 | Server-driven Python UIs | Python backend on every event | Network/WebSocket round trip | Python |
 | Transpiled/JS-wrapper frameworks | React/SolidJS compiled JS bundle | Browser JS execution | Python wrapper + Node/React build |
-| **PyFront (Default Runtime)** | **Browser CPython WebAssembly (Web Worker)** | **0 backend requests** (`~16.7 ms` local click) | **Python** (+ explicit `@app.server` RPC) |
+| **PyFront (Default Runtime)** | **Browser CPython WebAssembly (Web Worker)** | **No backend request for local UI state** | **Python** (+ explicit `@app.server` RPC) |
 
 - **PyFront owns the framework:** Component model (`Page`, `Column`, `Row`, `For`, `Show`, `@component`), fine-grained reactivity (`state`, `computed`, `effect`), multipage routing (`Router`, nested `Outlet`, guards, lifecycle hooks `on_mount`/`ErrorBoundary`), `Form` validation, browser APIs (`storage`, `clipboard`, `upload`, observers), 2D Canvas (`pyfront.graphics`), native SVG (`pyfront.svg`), and 3D (`pyfront.graphics3d`) belong to PyFront's Python API.
 - **Internal JS stays internal:** PyFront uses a small internal browser interoperability layer (`packages/python/pyfront/browser_runtime/bridge/` and Three.js `0.187.0` internally for WebGL2) for DOM patching, Worker startup, Canvas/SVG/WebGL rendering, and browser APIs. Ordinary PyFront application developers write Python, not JavaScript, React, or SolidJS.
@@ -58,17 +60,21 @@ Developers write normal Python components, reactive state, routers, forms, 2D dr
 - **Python `>=3.11`** (`3.11` and `3.14` verified on Windows, Linux, and macOS CI for core suites; browser E2E tested on Chromium Windows/Ubuntu)
 - A modern desktop browser with WebAssembly, Web Workers, and IndexedDB
 
-### 1. Install PyFront Locally
+### 1. Install PyFront
 
-*(PyFront `0.1.0a1` is currently pre-release alpha. Install from TestPyPI / built `.whl` / source repository with `pip` or `uv`:)*
+The published alpha is experimental and may change before `1.0`. PyPI currently serves `0.1.0a1`; `pip install` installs the latest published version, not this local `0.1.0a2` candidate:
+
+```bash
+python -m pip install pyfront-web
+```
+
+To work with the `0.1.0a2` source candidate:
 
 ```bash
 git clone https://github.com/pyfront/pyfront.git
 cd pyfront
 uv sync --locked
 ```
-
-*(Once published on production PyPI, install `pyfront-web` via `pip install pyfront-web` or `uv pip install pyfront-web` while continuing to use `import pyfront` and the `pyfront` CLI.)*
 
 ### 2. Scaffold and Run Your First App
 
@@ -146,6 +152,33 @@ pyfront dev app:app --reload
 
 *(Note: `pyfront dev` expects a Python `module:attr` target such as `app:app`, whereas `pyfront check` accepts both `app.py` and `app:app`.)*
 
+### Backend, ASGI, and WebSockets
+
+`pf.App` is itself an ASGI application backed by Starlette. Use `app.run()` for local development, or serve `app.asgi_app` with an ASGI server such as Uvicorn. Functions registered with `@app.server` run on host CPython; browser code calls them with `await pf.rpc(...)` over PyFront's WebSocket RPC connection. Keep host-only dependencies, filesystem access, and secrets in server handlers rather than browser code.
+
+### Runtime Configuration
+
+The default runtime remains `pyodide`. Background startup and Service Worker asset caching are enabled by default and can be configured in Python:
+
+```python
+app = pf.App(
+    runtime="pyodide",
+    background_start=True,
+    service_worker=True,
+)
+```
+
+Or in `pyfront.toml`:
+
+```toml
+[runtime]
+engine = "pyodide"
+background_start = true
+service_worker = true
+```
+
+Set `background_start = false` to wait for an explicit browser-side `window.__PYFRONT_RUNTIME__.ensureReady()` call. Set `service_worker = false` to disable framework runtime-asset caching; Python execution remains available. Cache Storage can preserve runtime files, but it does not persist the live Python interpreter or application state. The archived `runtime="legacy"` renderer remains available for compatibility and emits a deprecation warning.
+
 ---
 
 ## Core CLI Commands
@@ -179,20 +212,18 @@ pyfront dev app:app --reload
 
 ## Measured Performance & Known Trade-offs
 
-Benchmarks below reflect single-environment measurements on Windows 11 (`CPython 3.14.9` host + Pyodide `314.0.8` + headless Chromium), not universal cross-hardware guarantees. See [docs/research/benchmarking-results.md](docs/research/benchmarking-results.md), [docs/research/h4-2-material-benchmarks.md](docs/research/h4-2-material-benchmarks.md), and [docs/research/h4-3-to-h4-6-validation.md](docs/research/h4-3-to-h4-6-validation.md).
+Runtime-loading observations from one Windows 11 Playwright run are recorded in [CHANGELOG.md](CHANGELOG.md). They are environment-specific measurements, not guarantees. Resource Timing values and HTTP `Content-Length` are not measurements of actual wire-transfer bytes; actual cold network transfer size remains unmeasured. Earlier prototype measurements are retained as historical research in [docs/research/benchmarking-results.md](docs/research/benchmarking-results.md), [docs/research/h4-2-material-benchmarks.md](docs/research/h4-2-material-benchmarks.md), and [docs/research/h4-3-to-h4-6-validation.md](docs/research/h4-3-to-h4-6-validation.md).
 
-- **Immediate HTML/CSS Shell:** `~48–65 ms` visible loading shell while Wasm boots in the background Worker.
-- **Cold Interactive Startup:** `~4.9–5.8 seconds` (`~6.24 MB` compressed initial transfer) due to Pyodide WebAssembly download, instantiation, and CPython stdlib initialization. **PyFront is not suited where instant `<200 ms` SSR document interactivity on cold first paint is mandatory without pre-rendering.**
-- **Warm Interactive Startup (`PF_SNAP_V1` IndexedDB Snapshot):** `~794–976 ms` (`~42–51 KB` wire transfer).
-- **Local UI Latency:** `~16.7 ms` median (`0` backend HTTP/WS requests).
-- **3D Instancing (`InstancedMesh`):** `10,000` colored cubes + an animated mesh render in `2` GPU draw calls with `0` post-ready network requests.
+- **Shell and runtime readiness are separate:** the HTML/CSS shell can render while Pyodide initializes in a Worker. First Python execution still waits for runtime readiness.
+- **Local UI work runs in the browser:** local state changes do not require a backend request; explicit `@app.server` calls do.
+- **3D Instancing (`InstancedMesh`):** `10,000` colored cubes plus an animated mesh rendered in `2` GPU draw calls in the measured test environment. Results depend on browser and graphics hardware.
 
 ---
 
 ## Current Limitations & Alpha Compatibility
 
-- **Alpha Stability:** APIs across UI, 2D graphics, and 3D graphics are pre-1.0 (`0.1.0a1`) and may change before `1.0`.
-- **Browser & OS Support:** Verified on Windows 11 (`Python 3.14.9`, plus offline unit subset on `Python 3.11.15`) using Headless Chromium, Windows Chrome, Windows Edge, headless Firefox Marionette, and Pixel 7 mobile emulation; cross-platform core Python CI passed on Ubuntu, Windows, and macOS (`3.11`/`3.14`). **macOS Safari/WebKit browser E2E and physical iOS/Android devices remain unverified.**
+- **Alpha Stability:** APIs across UI, 2D graphics, and 3D graphics are pre-1.0 (`0.1.0a2` candidate) and may change before `1.0`.
+- **Browser & OS Support:** The runtime-loading Playwright tests passed on Chromium, Firefox, and WebKit on Windows 11. Earlier framework coverage also includes Windows Chrome/Edge, Firefox Marionette, and Pixel 7 mobile emulation; cross-platform core Python CI passed on Ubuntu, Windows, and macOS (`3.11`/`3.14`). **Native macOS Safari and physical iOS/Android devices remain unverified; Playwright WebKit on Windows is not a Safari/macOS certification.**
 - **No Full HTML SSR/SSG Yet:** Initial routes serve a static loading shell (`_render_pyodide_shell`) before the Web Worker hydrates the DOM cleanly. Static marketing/SEO sites currently require an external static HTML shell ([docs/deployment/website-and-seo-readiness.md](docs/deployment/website-and-seo-readiness.md)).
 - **Browser CPython Constraints:** Client code runs inside `wasm32-emscripten`; native server drivers (`psycopg`, local filesystems, sockets) belong strictly in `@app.server` handlers. WebGL `LineBasicMaterial.linewidth` is clamped to `1.0 px` by desktop browser drivers.
 

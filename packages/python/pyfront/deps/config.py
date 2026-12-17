@@ -57,6 +57,8 @@ class RuntimeSection:
     snapshot_cache: bool = True
     cdn_fallback: bool = False
     three: ThreeMode = "auto"
+    background_start: bool = True
+    service_worker: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +158,13 @@ def parse_pyfront_toml_data(
             f"Unsupported [runtime].three={raw_three!r}; expected 'auto', true, or false."
         )
 
+    background_start = rt_raw.get("background_start", True)
+    if not isinstance(background_start, bool):
+        raise DependencyConfigError("[runtime].background_start must be a boolean.")
+    service_worker = rt_raw.get("service_worker", True)
+    if not isinstance(service_worker, bool):
+        raise DependencyConfigError("[runtime].service_worker must be a boolean.")
+
     rt_sec = RuntimeSection(
         python=py_ver,
         engine=engine,
@@ -163,6 +172,8 @@ def parse_pyfront_toml_data(
         snapshot_cache=bool(rt_raw.get("snapshot_cache", True)),
         cdn_fallback=bool(rt_raw.get("cdn_fallback", False)),
         three=three_mode,
+        background_start=background_start,
+        service_worker=service_worker,
     )
 
     raw_deps = cli_raw.get("dependencies", [])

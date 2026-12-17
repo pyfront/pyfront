@@ -11,6 +11,12 @@ let svgModPromise = null;
 let graphics3dMod = null;
 let graphics3dModPromise = null;
 const earlyView3DBinary = new Map(); // viewId -> { buffers, textures, instances, gltfs }
+let workerStartCount = 0;
+let runtimeStartPromise = null;
+let runtimeReject = null;
+let runtimeGeneration = 0;
+let swReadyPromise = null;
+const runtimeSubscribers = new Set();
 
 function loadCanvasModule() {
   if (canvasMod) return Promise.resolve(canvasMod);
@@ -67,7 +73,7 @@ function forwardView3DEvent(nodeId, event) {
 }
 
 const state = {
-  lifecycle: "not_initialized", // not_initialized | downloading | restoring_snapshot | initializing | loading_application | ready | recovering | failed
+  lifecycle: "not_started", // not_started | downloading | restoring_snapshot | initializing | loading_application | ready | recovering | failed
   worker: null,
   bootstrapData: null,
   nodeMap: new Map(), // nodeId -> DOM Node
@@ -143,11 +149,54 @@ function readShellConfig() {
     clientBundleUrl: meta("pf-client-bundle", "/_pyfront/client/bundle.json"),
     loadingTitle: meta("pf-loading-title", "Loading PyFront..."),
     loadingMessage: meta("pf-loading-message", "Starting Python WebAssembly runtime..."),
+    backgroundStart: meta("pf-background-start", "true") !== "false",
+    serviceWorker: meta("pf-service-worker", "true") !== "false",
   };
+}
+
+function normalizeLifecycle(raw) {
+  if (!raw || raw === "not_started" || raw === "not_initialized") return "not_started";
+  if (raw === "downloading") return "downloading";
+  if (
+    raw === "restoring_snapshot" ||
+    raw === "initializing" ||
+    raw === "loading_application" ||
+    raw === "recovering"
+  ) return "initializing";
+  if (raw === "ready") return "ready";
+  if (raw === "failed") return "failed";
+  return "initializing";
+}
+
+async function registerRuntimeServiceWorker(cfg) {
+  if (!cfg.serviceWorker || !("serviceWorker" in navigator)) return;
+  if (swReadyPromise) return swReadyPromise;
+  swReadyPromise = (async () => {
+    try {
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => window.setTimeout(resolve, 400)),
+      ]);
+    } catch (err) {
+      console.info("[PyFront] Runtime Service Worker unavailable; using HTTP/IDB caching.", err);
+    }
+  })();
+  return swReadyPromise;
 }
 
 function setLifecycle(next, detail = "") {
   state.lifecycle = next;
+  const normalized = normalizeLifecycle(next);
+  const eventDetail = { state: normalized, rawState: next, detail: detail || "" };
+  window.dispatchEvent(new CustomEvent("pyfront:lifecycle", { detail: eventDetail }));
+  for (const subscriber of runtimeSubscribers) {
+    try {
+      subscriber(eventDetail);
+    } catch (err) {
+      console.warn("[PyFront] Runtime lifecycle subscriber failed:", err);
+    }
+  }
   const statusEl = document.getElementById("pf-lifecycle-status");
   if (statusEl) {
     statusEl.textContent = detail ? `${next}: ${detail}` : next;
@@ -160,7 +209,7 @@ function setLifecycle(next, detail = "") {
 
 function renderLoadingShell(cfg, detail = "") {
   const root = document.getElementById("pf-root");
-  if (!root || state.mounted) return;
+  if (!root || state.mounted || cfg.backgroundStart) return;
   root.innerHTML = "";
   const card = document.createElement("div");
   card.id = "pf-shell-loader";
@@ -191,6 +240,7 @@ function renderLoadingShell(cfg, detail = "") {
 
 function renderFailureShell(message) {
   state.lifecycle = "failed";
+  runtimeStartPromise = null;
   state.mounted = false;
   const root = document.getElementById("pf-root");
   if (!root) return;
@@ -214,7 +264,9 @@ function renderFailureShell(message) {
   retryBtn.className = "pf-btn pf-btn-primary";
   retryBtn.textContent = "Retry Runtime";
   retryBtn.addEventListener("click", () => {
-    void startRuntime();
+    void ensureRuntime(true).catch((err) => {
+      console.error("[PyFront] Runtime retry failed:", err);
+    });
   });
 
   card.append(title, desc, retryBtn);
@@ -1585,9 +1637,10 @@ function collectInitialStorage() {
   return out;
 }
 
-async function startRuntime(isRecovery = false) {
+async function startRuntime(isRecovery = false, generation = runtimeGeneration) {
   const tStart = performance.now();
   const cfg = readShellConfig();
+  void registerRuntimeServiceWorker(cfg);
   state.mounted = false;
   if (!isRecovery) {
     state.crashRecoveries = 0;
@@ -1610,6 +1663,7 @@ async function startRuntime(isRecovery = false) {
   try {
     // Spawn Web Worker and start prefetching Pyodide + client bundle immediately in parallel with /_pyfront/bootstrap
     const worker = new Worker("/_pyfront/bridge/worker.js", { type: "module" });
+    workerStartCount += 1;
     state.worker = worker;
     if (cfg.pyodideUrl && cfg.clientBundleUrl) {
       worker.postMessage({
@@ -1623,6 +1677,11 @@ async function startRuntime(isRecovery = false) {
     const resp = await fetch(`${cfg.bootstrapUrl}?path=${encodeURIComponent(path)}`, {
       headers: { Accept: "application/json" },
     });
+    if (generation !== runtimeGeneration) {
+      worker.terminate();
+      if (state.worker === worker) state.worker = null;
+      return;
+    }
     if (!resp.ok) {
       throw new Error(`Bootstrap failed (HTTP ${resp.status})`);
     }
@@ -1648,6 +1707,7 @@ async function startRuntime(isRecovery = false) {
     )}&token=${encodeURIComponent(boot.session_token)}`;
 
     worker.addEventListener("message", (ev) => {
+      if (generation !== runtimeGeneration || state.worker !== worker) return;
       state.workerMsgCount += 1;
       const msg = ev.data;
       if (!msg) return;
@@ -1678,14 +1738,16 @@ async function startRuntime(isRecovery = false) {
     });
 
     worker.addEventListener("error", (ev) => {
+      if (generation !== runtimeGeneration || state.worker !== worker) return;
       const reason = `Web Worker crashed: ${ev.message || "unknown error"}`;
       state.lastError = { op: "worker_error", message: reason };
       if (state.wasReadyOnce && state.crashRecoveries < state.maxRecoveries) {
         state.crashRecoveries += 1;
         setLifecycle("recovering", reason);
-        void startRuntime(true);
+        void startRuntime(true, generation);
         return;
       }
+      setLifecycle("failed", reason);
       renderFailureShell(reason);
     });
 
@@ -1703,12 +1765,53 @@ async function startRuntime(isRecovery = false) {
       },
     });
   } catch (err) {
-    renderFailureShell(err instanceof Error ? err.message : String(err));
+    if (generation !== runtimeGeneration) return;
+    const message = err instanceof Error ? err.message : String(err);
+    setLifecycle("failed", message);
+    renderFailureShell(message);
+    throw err instanceof Error ? err : new Error(message);
   }
+}
+
+async function ensureRuntime(retry = false) {
+  if (state.lifecycle === "ready" && state.worker) {
+    return Promise.resolve();
+  }
+  if (runtimeStartPromise) return runtimeStartPromise;
+  if (retry && state.lifecycle !== "failed" && state.lifecycle !== "not_started") {
+    return Promise.resolve();
+  }
+  const generation = ++runtimeGeneration;
+  runtimeStartPromise = new Promise((resolve, reject) => {
+    const settle = (event) => {
+      if (event.state === "ready") {
+        runtimeSubscribers.delete(settle);
+        runtimeReject = null;
+        resolve();
+      } else if (event.state === "failed") {
+        runtimeSubscribers.delete(settle);
+        runtimeReject = null;
+        runtimeStartPromise = null;
+        reject(new Error(event.detail || "PyFront runtime initialization failed"));
+      }
+    };
+    runtimeSubscribers.add(settle);
+    runtimeReject = reject;
+    void startRuntime(false, generation).catch((err) => {
+      runtimeSubscribers.delete(settle);
+      runtimeReject = null;
+      runtimeStartPromise = null;
+      reject(err);
+    });
+  });
+  return runtimeStartPromise;
 }
 
 window.__PYFRONT_RUNTIME__ = {
   get lifecycle() { return state.lifecycle; },
+  get status() { return normalizeLifecycle(state.lifecycle); },
+  get workerStartCount() { return workerStartCount; },
+  get isStarting() { return Boolean(runtimeStartPromise) && state.lifecycle !== "ready"; },
   get patchCount() { return state.patchCount; },
   get workerMsgCount() { return state.workerMsgCount; },
   get crashRecoveries() { return state.crashRecoveries; },
@@ -1725,10 +1828,45 @@ window.__PYFRONT_RUNTIME__ = {
     trackedObjectUrls: state.objectUrls.size,
     lastError: state.lastError,
   }),
-  retry: () => startRuntime(false),
+  isMounted: () => Boolean(state.mounted),
+  hasWorker: () => Boolean(state.worker),
+  ensureStarted: () => ensureRuntime(false),
+  ensureReady: () => ensureRuntime(false),
+  subscribe: (subscriber, options = {}) => {
+    if (typeof subscriber !== "function") {
+      throw new TypeError("PyFront runtime subscriber must be a function");
+    }
+    runtimeSubscribers.add(subscriber);
+    if (options.immediate !== false) {
+      subscriber({
+        state: normalizeLifecycle(state.lifecycle),
+        rawState: state.lifecycle,
+        detail: state.lastError?.message || "",
+      });
+    }
+    return () => runtimeSubscribers.delete(subscriber);
+  },
+  retry: () => ensureRuntime(true),
+  dispose: () => {
+    runtimeGeneration += 1;
+    if (runtimeReject) {
+      runtimeReject(new Error("PyFront runtime was disposed during initialization"));
+      runtimeReject = null;
+    }
+    if (state.worker) {
+      state.worker.terminate();
+      state.worker = null;
+    }
+    cleanupAllResources();
+    runtimeStartPromise = null;
+    runtimeSubscribers.clear();
+    state.mounted = false;
+    setLifecycle("not_started", "Runtime disposed");
+  },
   simulateCrash: () => {
     state.worker?.terminate();
     state.worker = null;
+    setLifecycle("failed", "Simulated Worker crash for recovery testing.");
     renderFailureShell("Simulated Worker crash for recovery testing.");
   },
   simulateWorkerError: (message = "Simulated Worker error") => {
@@ -1747,4 +1885,11 @@ window.__PYFRONT_RUNTIME__ = {
     }),
 };
 
-void startRuntime();
+const initialConfig = readShellConfig();
+if (initialConfig.backgroundStart) {
+  void ensureRuntime(false).catch((err) => {
+    console.error("[PyFront] Background runtime initialization failed:", err);
+  });
+} else {
+  setLifecycle("not_started", "Background runtime start disabled");
+}

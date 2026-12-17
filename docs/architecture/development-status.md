@@ -1,4 +1,4 @@
-# PyFront Development Status (`0.1.0a1` Alpha)
+# PyFront Development Status (`0.1.0a2` Alpha Candidate)
 
 PyFront executes frontend application logic in CPython compiled to WebAssembly (**Pyodide `314.0.8`** inside a dedicated Web Worker), while a minimal internal JavaScript bridge renders native DOM elements, 2D Canvas, native SVG, and WebGL2 scenes via **Three.js `0.187.0`**. Ordinary applications require zero React, SolidJS, manual DOM JavaScript, or Node toolchains.
 

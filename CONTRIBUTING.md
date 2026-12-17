@@ -1,6 +1,6 @@
 # Contributing to PyFront
 
-Thank you for helping improve PyFront (`0.1.0a1` Alpha). Original PyFront code is licensed under **Apache License 2.0** ([LICENSE](LICENSE)); contributions submitted via pull requests are accepted under the terms of Apache License 2.0 (Section 5).
+Thank you for helping improve PyFront (`0.1.0a2` Alpha candidate). Original PyFront code is licensed under **Apache License 2.0** ([LICENSE](LICENSE)); contributions submitted via pull requests are accepted under the terms of Apache License 2.0 (Section 5).
 
 ## Requirements
 

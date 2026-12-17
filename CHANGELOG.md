@@ -2,9 +2,49 @@
 
 All notable changes to PyFront are documented in this file.
 
-## [0.1.0a1] — Alpha Release Preparation (Automatic Provisioning & UX Hardening)
+## [0.1.0a2] — Alpha Release Candidate
 
-> **Release Status:** Prepared at baseline commit `61e19c1` (plus `0.1.0a1` version/docs synchronization). Not yet published to TestPyPI or production PyPI.
+> Local candidate only; not published. The latest published PyPI version remains `0.1.0a1`.
+
+### Highlights
+- The application shell can render while Pyodide initializes in the background.
+- Concurrent runtime consumers share initialization, readiness, and worker reuse.
+
+### Runtime loading improvements
+- Added a shared runtime lifecycle with readiness, retry, recovery, worker reuse, and disposal behavior.
+- `pf.App()` and `[runtime]` in `pyfront.toml` support `background_start` and `service_worker`; the default remains `runtime="pyodide"`.
+
+### Browser compatibility
+- Runtime-loading browser tests pass in Playwright Chromium, Firefox, and WebKit on Windows 11 (two scenarios per engine; six cases total).
+- This verifies Playwright engines on Windows, not native Safari/macOS or physical mobile devices.
+
+### Service Worker and asset caching
+- Runtime assets use versioned Service Worker caches with cache validation, corruption recovery, obsolete runtime-cache cleanup, and network fallback.
+- Cached assets persist across browser restarts; the live Python interpreter and Python application state do not.
+
+### Routing and bug fixes
+- Fixed route rendering when navigating between routes without a persistent layout.
+
+### Developer experience
+- CLI-generated applications include runtime configuration and serve framework bridge assets without manual copying.
+- The runtime tests cover shell rendering, Python execution, concurrent RPC, route navigation, worker reuse, and recovery/configuration scenarios.
+
+### Packaging
+- Wheel and source distribution verification confirms inclusion and serving of `main.js`, `worker.js`, `sw.js`, and `styles.css`; installed-wheel application checks pass.
+- No runtime dependency or archive format was added.
+
+### Compatibility
+- The default runtime remains Pyodide; `runtime="legacy"` remains available with its existing deprecation warning.
+- Existing component, routing, RPC, and graphics APIs remain in place; no intentional breaking API change is part of this candidate.
+
+### Known limitations
+- Runtime asset caching does not preserve the live interpreter or application state.
+- Native Safari/macOS and physical mobile devices remain unverified.
+- Actual cold network-transfer size remains unmeasured; no wire-transfer measurement is claimed.
+
+## [0.1.0a1] — Alpha Release (Automatic Provisioning & UX Hardening)
+
+> **Release Status:** `0.1.0a1` is available on [PyPI](https://pypi.org/project/pyfront-web/0.1.0a1/). Later runtime-loading changes remain unreleased.
 
 ### Highlights Since `0.1.0a0`
 - **Phase K — Automatic Dependency Provisioning (`b307213`):**
@@ -20,7 +60,7 @@ All notable changes to PyFront are documented in this file.
 - **Phase J & Version Synchronization (`0.1.0a1`):**
   - Builds on the J0–J1.2 canonical distribution identity (`pyfront-web`, `Apache-2.0`, hardened `.github/workflows/release.yml` OIDC Trusted Publishing with commit-SHA pinned `pypa/gh-action-pypi-publish`).
   - Synchronized package metadata (`pyproject.toml`, `uv.lock`, `pyfront.__version__`, templates, docs, and tests) to `0.1.0a1` to preserve clean TestPyPI/PyPI release parity after `0.1.0a0`.
-  - **Outstanding External Actions:** Confirm TestPyPI `testpypi` and protected `pypi` GitHub Environments + Pending Trusted Publishers (`pyfront-web`), upload `docs/assets/brand/pyfront-repo-banner.png` as GitHub Social Preview, and manually dispatch `.github/workflows/release.yml`.
+  - The Phase L preparation checklist recorded TestPyPI/PyPI environment, Trusted Publisher, social-preview, and workflow-dispatch tasks as pending at that time. The current audit confirms the PyPI `0.1.0a1` artifact exists; the remaining GitHub-side status was not independently rechecked.
 
 ## [0.1.0a0] — Alpha Baseline (Pre-PyPI)
 

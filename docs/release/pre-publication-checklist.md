@@ -86,3 +86,25 @@ git push -u origin main
   2. Verify GitHub `testpypi` / `pypi` (with Required Reviewers) Environments and corresponding Trusted Publishers for `pyfront-web` on TestPyPI & PyPI.
   3. Upload `docs/assets/brand/pyfront-repo-banner.png` in GitHub **Settings -> General -> Social preview**.
   4. Manually dispatch [release.yml](../../.github/workflows/release.yml) with `target=testpypi`, verify clean TestPyPI install (`0.1.0a1`), then approve/publish `target=pypi` and push tag `v0.1.0a1`.
+
+## 6. Phase M Runtime-Loading Release Audit (`2026-12-17`)
+
+- **Published version:** PyPI contains `pyfront-web==0.1.0a1` (uploaded `2026-12-16`). The earlier Phase L pending-action list is historical; this audit did not recheck GitHub environment, tag, or social-preview settings.
+- **Release guard:** Runtime-loading changes in the current source are recorded under **Unreleased** in [CHANGELOG.md](../../CHANGELOG.md). The package version remains `0.1.0a1` by request; do not attempt to publish these changes under that already-used version. A maintainer must choose and approve a new version before a release build can be published.
+- **Metadata owner input:** Distribution identity, Apache-2.0 license expression, Python floor, dependencies, and current repository/documentation URLs were verified. Author/maintainer metadata is absent, and no canonical official website URL was verified for a `Homepage` entry; do not invent either value.
+- **Validation:** The online-enabled suite passed (`171 passed, 0 skipped`) with six intentional legacy-runtime deprecation warnings and one Starlette `TestClient` deprecation warning. The runtime-loading browser suite passed all six cases on Chromium, Firefox, and WebKit on Windows 11.
+- **Operations:** No version bump, commit, push, merge, deployment, GitHub release, or package publication was performed.
+
+## 7. Phase N `0.1.0a2` Release Candidate Validation
+
+- **Version synchronization:** `pyproject.toml`, the root `pyfront-web` entry in `uv.lock`, `pyfront.__version__`, CLI output, generated-app minimum dependency, tests, and current documentation report `0.1.0a2`. Historical `0.1.0a1` entries remain unchanged.
+- **Quality checks:** `uv run ruff check packages tests examples` passed; `uv run pyright` passed with 0 errors; `npm --prefix packages/frontend run typecheck` passed.
+- **Full online test suite:** `$env:PYFRONT_RUN_ONLINE_PACKAGE_TEST='1'; $env:PYFRONT_PACKAGING_ALLOW_ONLINE='1'; uv run pytest -q` exited 0: 171 passed, 0 skipped, 7 warnings (one Starlette TestClient deprecation and six intentional legacy-runtime deprecation warnings).
+- **Runtime browser E2E:** `uv run pytest -q -s tests/e2e_pyodide/test_runtime_loading_upgrade.py` exited 0: 6 passed across Chromium 160.0.8195.19, Firefox 162.0, and WebKit 27.2 on Windows 11. The tests cover cold/warm startup, runtime reuse, cache integrity/version transition, generated configuration, and Service Worker failure behavior.
+- **Installed packaging test:** `$env:PYFRONT_PACKAGING_ALLOW_ONLINE='1'; uv run pytest -q -s tests/packaging/test_wheel_and_sdist.py` exited 0: 1 passed, including isolated wheel/sdist installs, generated applications, runtime asset serving, and browser checks.
+- **Isolated build:** `uv build --wheel --sdist --out-dir D:\PYFRONT\.release-candidate-tmp` exited 0; existing `dist/` contents were not used or overwritten. Wheel and sdist both report `pyfront-web==0.1.0a2`. Required bridge assets (`main.js`, `worker.js`, `sw.js`, `styles.css`) are present in both. The wheel embeds README content in Core Metadata; the sdist contains `README.md` and `CHANGELOG.md`.
+- **Artifact validation:** `uvx --from twine twine check --strict .release-candidate-tmp\pyfront_web-0.1.0a2-py3-none-any.whl .release-candidate-tmp\pyfront_web-0.1.0a2.tar.gz` passed for both artifacts.
+- **Artifacts:** The candidate wheel and source distribution were built in an isolated output directory. Their final sizes and SHA-256 digests are reported separately rather than embedded in the source distribution, avoiding self-referential artifact metadata.
+- **Performance observations:** Chromium cold/warm shell readiness was 107/61.4 ms; runtime readiness after shell was 5,647/952 ms; first/repeated Python execution was 92.1/81.2 ms. Five warm runtime asset responses were cache hits. Resource Timing reported 7,378 transfer-size bytes cold and 0 warm; the server's summed `Content-Length` was 6,348,531 bytes. These are not measurements of actual cold wire-transfer size. Results vary by browser and are observations, not guarantees.
+- **Metadata owner input:** Author/maintainer fields and a canonical `Homepage` URL remain absent and were not invented. The wheel metadata otherwise reports the expected name, version, Python floor, Apache-2.0 license expression, dependencies, and repository/documentation/changelog/issues URLs.
+- **Operations:** No commit, push, merge, rebase, deployment, GitHub release, upload, or package publication was performed.

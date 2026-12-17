@@ -1,10 +1,12 @@
-# PyFront Public Python API Reference (`0.1.0a0`)
+# PyFront Public Python API Reference (`0.1.0a2` Source Candidate)
 
-This reference documents the verified public Python symbols currently exported by installed PyFront packages. All exports are implemented in `packages/python/pyfront/` without requiring React or SolidJS dependencies for normal user applications.
+This reference documents verified public Python symbols in the current `0.1.0a2` source candidate. It has not been published; PyPI's latest version remains `pyfront-web==0.1.0a1`. All exports are implemented in `packages/python/pyfront/` without requiring React or SolidJS dependencies for normal user applications.
 
 ## 1. Core Application (`pyfront`)
 
 - `App(title=..., theme=..., debug=False, allowed_origins=None, assets_dir=None, pyodide_dir=None, three_dir=None, snapshot_cache=True, ...)`
+  - `background_start=True`: start Pyodide in the background after the application shell loads. Set false to require an explicit `window.__PYFRONT_RUNTIME__.ensureReady()` call.
+  - `service_worker=True`: register the framework runtime Service Worker. Set false for applications that disable persistent runtime asset caching.
   - `@app.page("/")`: Registers a client-rendered page component (single-file extraction automatically preserves module imports and isolates client functions).
   - `@app.server` / `@app.server("name")`: Registers an explicit async or sync CPython backend RPC handler (offloaded cleanly if synchronous).
   - `@app.upload` / `@app.upload("name")`: Registers a multipart upload handler at `/_pyfront/upload`.

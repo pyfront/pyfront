@@ -45,6 +45,8 @@ class App:
         server_only_modules: Sequence[str] = (),
         pyfront_toml: str | Path | None = None,
         snapshot_cache: bool = True,
+        background_start: bool = True,
+        service_worker: bool = True,
         loading_title: str = "Loading PyFront...",
         loading_message: str = "Starting Python WebAssembly runtime...",
     ) -> None:
@@ -65,6 +67,8 @@ class App:
         self.server_only_modules = tuple(server_only_modules)
         self.pyfront_toml = pyfront_toml
         self.snapshot_cache = snapshot_cache
+        self.background_start = background_start
+        self.service_worker = service_worker
         self.loading_title = loading_title
         self.loading_message = loading_message
         self.pages: dict[str, Callable[[], Element]] = {}

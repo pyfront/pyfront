@@ -2,7 +2,7 @@
 
 ## Supported Versions (`Alpha`)
 
-PyFront is currently in pre-1.0 **alpha (`0.1.0a1`)**. Security fixes target the latest alpha release on `main`.
+The current source is the pre-1.0 **`0.1.0a2` alpha candidate**; the latest published alpha remains `0.1.0a1`. Security fixes target the latest alpha release on `main`.
 
 ## Security Architecture Summary
 

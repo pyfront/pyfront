@@ -122,6 +122,8 @@ def _render_pyodide_shell(
     theme: str,
     loading_title: str,
     loading_message: str,
+    background_start: bool = True,
+    service_worker: bool = True,
 ) -> str:
     safe_title = html.escape(title, quote=True)
     safe_theme = "dark" if theme == "dark" else "light"
@@ -140,6 +142,8 @@ def _render_pyodide_shell(
     <meta name="pf-client-bundle" content="/_pyfront/client/bundle.json">
     <meta name="pf-loading-title" content="{safe_ltitle}">
     <meta name="pf-loading-message" content="{safe_lmsg}">
+    <meta name="pf-background-start" content="{"true" if background_start else "false"}">
+    <meta name="pf-service-worker" content="{"true" if service_worker else "false"}">
     <title>{safe_title}</title>
     <link rel="modulepreload" href="/_pyfront/pyodide/{PYODIDE_VERSION}/pyodide.mjs">
     <link rel="stylesheet" href="/_pyfront/bridge/styles.css">
@@ -268,6 +272,23 @@ def build_pyodide_asgi_app(
             content=data,
             media_type=content_type,
             headers={"Cache-Control": "no-cache"},
+        )
+
+    async def serve_service_worker(_request: Request) -> Response:
+        asset = get_bridge_asset("sw.js")
+        if asset is None:
+            return Response("Not Found", status_code=404)
+        data, content_type = asset
+        worker_source = data.decode("utf-8").replace(
+            "__PYODIDE_VERSION__", PYODIDE_VERSION
+        ).replace("__THREE_VERSION__", THREE_VERSION)
+        return Response(
+            content=worker_source.encode("utf-8"),
+            media_type=content_type,
+            headers={
+                "Cache-Control": "no-cache",
+                "Service-Worker-Allowed": "/",
+            },
         )
 
     async def serve_pyodide(request: Request) -> Response:
@@ -719,11 +740,23 @@ def build_pyodide_asgi_app(
         req_path = "/" + str(request.path_params.get("path", "")).lstrip("/")
         if req_path.startswith("/_pyfront/"):
             return Response("Not Found", status_code=404)
+        background_start = (
+            pf_config.runtime.background_start
+            if pf_config is not None
+            else bool(getattr(app_config, "background_start", True))
+        )
+        service_worker = (
+            pf_config.runtime.service_worker
+            if pf_config is not None
+            else bool(getattr(app_config, "service_worker", True))
+        )
         html_doc = _render_pyodide_shell(
             title=app_config.title,
             theme=app_config.theme.mode,
             loading_title=app_config.loading_title,
             loading_message=app_config.loading_message,
+            background_start=background_start,
+            service_worker=service_worker,
         )
         return HTMLResponse(html_doc, headers=_PYODIDE_SECURITY_HEADERS)
 
@@ -762,6 +795,7 @@ def build_pyodide_asgi_app(
         Route("/_pyfront/bootstrap", bootstrap, methods=["GET"]),
         Route("/_pyfront/client/bundle.json", client_bundle, methods=["GET"]),
         Route("/_pyfront/bridge/{name}", serve_bridge, methods=["GET"]),
+        Route("/sw.js", serve_service_worker, methods=["GET"]),
         Route(f"/_pyfront/pyodide/{PYODIDE_VERSION}/{{path:path}}", serve_pyodide, methods=["GET"]),
         Route(f"/_pyfront/three/{THREE_VERSION}/{{path:path}}", serve_three, methods=["GET"]),
         Route("/_pyfront/packages/{version}/{file_name:path}", serve_package, methods=["GET"]),

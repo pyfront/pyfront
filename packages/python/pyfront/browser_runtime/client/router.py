@@ -438,6 +438,8 @@ class Router:
             if matched is None:
                 pathname, _ = _split_full_path(final_path)
                 return ("not_found", pathname)
+            if not matched.layouts:
+                return ("route", id(matched.handler), matched.path, matched.search)
             return tuple(id(fn) for fn in matched.layouts)
 
         def _render_outer() -> Any:

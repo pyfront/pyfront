@@ -1,6 +1,16 @@
-# PyFront Alpha (`0.1.0a0`) Browser & OS Compatibility Matrix
+# PyFront Alpha Browser & OS Compatibility Matrix
 
-**Important honesty note:** All executed verification took place on **Windows 11 (`Windows-11-10.0.26300-SP0`, `AMD64`)** plus **Linux core tests documented under WSL** in earlier Phase G3 validation. **macOS, Safari/WebKit, and physical mobile devices have NOT been tested locally and are reported honestly as Not Tested.**
+**Scope note:** The runtime-loading Playwright suite ran on **Windows 11 (`Windows-11-10.0.26300-SP0`, `AMD64`)** in Chromium, Firefox, and WebKit. This is not native Safari/macOS coverage. Core Python CI also ran on Ubuntu, Windows, and macOS; physical mobile devices have not been tested.
+
+## Runtime-Loading Playwright Results
+
+| Engine | Version | Runtime-loading cases | Result | Platform |
+|---|---:|---:|---|---|
+| Chromium | `160.0.8195.19` | 2 | Passed | Windows 11 |
+| Firefox | `162.0` | 2 | Passed | Windows 11 |
+| WebKit | `27.2` | 2 | Passed | Windows 11 |
+
+The two cases per engine cover cold/warm startup, shell rendering, lifecycle readiness, Python execution, concurrent initialization and RPC, route navigation, cache integrity/version transition, and runtime failure/configuration behavior.
 
 ---
 
@@ -12,7 +22,8 @@
 | Google Chrome Desktop | `158.0.8127.108` (`chrome.exe`) | Windows 11 |
 | Microsoft Edge Desktop | `159.0.4402.55` (`msedge.exe`) | Windows 11 |
 | Mozilla Firefox Desktop | `159.0.1` (`firefox.exe`, tested via Marionette/WebDriver) | Windows 11 |
-| Playwright Firefox / WebKit | Not installed locally in `ms-playwright` cache | — |
+| Playwright Firefox | `162.0` | Windows 11 |
+| Playwright WebKit | `27.2` | Windows 11 |
 
 ---
 
@@ -31,7 +42,7 @@
 
 ## 3. Known Platform & Browser Caveats
 
-- **Safari / WebKit (`Not tested`):** Safari Web Worker + IndexedDB snapshot serialization + WebGL2 behavior (`WebKit`) has not been executed because this workspace runs on Windows 11 without macOS/WebKit hardware. Do not advertise macOS or Safari support as verified until the macOS CI/device pass runs.
+- **Native Safari / macOS (`Not tested`):** Playwright WebKit was run on Windows, but native Safari and macOS-specific Web Worker, IndexedDB, and WebGL2 behavior remain unverified. Do not advertise Safari/macOS support as verified until those environments are tested.
 - **Physical Mobile Devices (`Not tested`):** Touch layout and viewport behavior were tested using Playwright's `Pixel 7` mobile emulation profile, not real iOS/Android hardware memory budgets (~30 MB Pyodide Wasm heap).
 - **WebGL `LineBasicMaterial.linewidth`:** WebGL drivers on Windows ANGLE / Chromium clamp line widths above `1.0 px` to `1.0` regardless of Three.js settings (documented in `materials.py` and [h4-2-validation.md](../research/h4-2-validation.md)).
 - **3D Rendering Hardware vs Software Rasterization:** Headless CI Chromium uses ANGLE/SwiftShader software rasterization when GPU drivers are unavailable, so raw frame throughput numbers from headless runs reflect software rendering rather than hardware GPU frame rates.

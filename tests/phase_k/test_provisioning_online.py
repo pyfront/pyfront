@@ -86,7 +86,7 @@ def test_live_online_isolated_wheel_provisioning_workflow(tmp_path: Path) -> Non
             (
                 "import importlib.metadata as im, importlib.util, json, pyfront, "
                 "pyfront.provisioning, starlette, uvicorn; "
-                "assert pyfront.__version__ == '0.1.0a1'; "
+                "assert pyfront.__version__ == '0.1.0a2'; "
                 "assert im.version('pyfront-web') == pyfront.__version__; "
                 "assert importlib.util.find_spec('pytest') is None; "
                 "print(json.dumps({'distribution': 'pyfront-web', "

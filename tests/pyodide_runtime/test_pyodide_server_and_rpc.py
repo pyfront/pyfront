@@ -68,10 +68,19 @@ def test_pyodide_bootstrap_bundle_and_mime_headers(tmp_path: Path) -> None:
     assert r_html.status_code == 200
     assert "'wasm-unsafe-eval'" in r_html.headers["content-security-policy"]
     assert "pf-shell-loader" in r_html.text
+    assert 'name="pf-background-start" content="true"' in r_html.text
+    assert 'name="pf-service-worker" content="true"' in r_html.text
 
     r_js = client.get("/_pyfront/bridge/main.js")
     assert r_js.status_code == 200
     assert "javascript" in r_js.headers["content-type"]
+    assert "ensureReady" in r_js.text
+    assert "workerStartCount" in r_js.text
+
+    r_sw = client.get("/sw.js")
+    assert r_sw.status_code == 200
+    assert "javascript" in r_sw.headers["content-type"]
+    assert r_sw.headers["service-worker-allowed"] == "/"
 
     r_bundle = client.get("/_pyfront/client/bundle.json")
     assert r_bundle.status_code == 200
@@ -91,6 +100,62 @@ def test_pyodide_bootstrap_bundle_and_mime_headers(tmp_path: Path) -> None:
     assert client.get("/_pyfront/pyodide/314.0.8/../../package.json").status_code == 404
     assert client.get("/_pyfront/pyodide/314.0.8/%2e%2e/package.json").status_code == 404
     assert client.get("/_pyfront/bridge/../server.py").status_code == 404
+
+
+@pytest.mark.parametrize("background_start", [False, True])
+@pytest.mark.parametrize("service_worker", [False, True])
+def test_app_runtime_flags_are_rendered_consistently(
+    tmp_path: Path, background_start: bool, service_worker: bool
+) -> None:
+    client_py = tmp_path / "client.py"
+    client_py.write_text(
+        "import pyfront as pf\ndef home(): return pf.Text('ok')\n", encoding="utf-8"
+    )
+    app = pf.App(
+        client_file=client_py,
+        background_start=background_start,
+        service_worker=service_worker,
+    )
+    response = TestClient(app.asgi_app).get("/")
+    assert response.status_code == 200
+    assert (
+        f'name="pf-background-start" content="{str(background_start).lower()}"'
+        in response.text
+    )
+    assert (
+        f'name="pf-service-worker" content="{str(service_worker).lower()}"'
+        in response.text
+    )
+    assert TestClient(app.asgi_app).get("/sw.js").status_code == 200
+
+
+@pytest.mark.parametrize("background_start", [False, True])
+@pytest.mark.parametrize("service_worker", [False, True])
+def test_toml_runtime_flags_are_rendered_consistently(
+    tmp_path: Path, background_start: bool, service_worker: bool
+) -> None:
+    client_py = tmp_path / "client.py"
+    client_py.write_text(
+        "import pyfront as pf\ndef home(): return pf.Text('ok')\n", encoding="utf-8"
+    )
+    config_path = tmp_path / "pyfront.toml"
+    config_path.write_text(
+        "[runtime]\n"
+        f"background_start = {str(background_start).lower()}\n"
+        f"service_worker = {str(service_worker).lower()}\n",
+        encoding="utf-8",
+    )
+    app = pf.App(client_file=client_py, pyfront_toml=config_path)
+    response = TestClient(app.asgi_app).get("/")
+    assert response.status_code == 200
+    assert (
+        f'name="pf-background-start" content="{str(background_start).lower()}"'
+        in response.text
+    )
+    assert (
+        f'name="pf-service-worker" content="{str(service_worker).lower()}"'
+        in response.text
+    )
 
 
 def test_rpc_ws_security_isolation_and_error_sanitization(tmp_path: Path) -> None:

@@ -168,7 +168,7 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
     )
 
     expected_version = pyfront.__version__
-    assert expected_version == "0.1.0a1"
+    assert expected_version == "0.1.0a2"
 
     wheels = list(dist_dir.glob("*.whl"))
     sdists = list(dist_dir.glob("*.tar.gz"))
@@ -202,6 +202,7 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
             "main.js",
             "styles.css",
             "svg.js",
+            "sw.js",
             "worker.js",
         ):
             assert f"pyfront/browser_runtime/bridge/{js_name}" in names
@@ -324,6 +325,17 @@ def test_wheel_and_sdist_contents_and_clean_isolated_installs(tmp_path: Path) ->
         r_html = httpx.get(base_url, timeout=5.0)
         assert r_html.status_code == 200
         assert "/_pyfront/bridge/main.js" in r_html.text
+        for bridge_asset in ("main.js", "worker.js", "sw.js", "styles.css"):
+            response = httpx.get(
+                f"{base_url}/_pyfront/bridge/{bridge_asset}", timeout=5.0
+            )
+            assert response.status_code == 200
+            assert response.content
+        service_worker = httpx.get(f"{base_url}/sw.js", timeout=5.0)
+        assert service_worker.status_code == 200
+        assert service_worker.headers["service-worker-allowed"] == "/"
+        assert "__PYODIDE_VERSION__" not in service_worker.text
+        assert "__THREE_VERSION__" not in service_worker.text
 
     # 4. Clean isolated sdist install outside D:\PYFRONT.
     sdist_venv = tmp_path / "sdist_venv"

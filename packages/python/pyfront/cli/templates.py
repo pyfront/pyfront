@@ -38,7 +38,7 @@ version = "0.1.0"
 description = "{title} built with PyFront"
 requires-python = ">=3.11"
 dependencies = [
-    "pyfront-web>=0.1.0a1",
+    "pyfront-web>=0.1.0a2",
 ]
 '''
 
@@ -57,6 +57,8 @@ engine = "pyodide"
 version = "{PYODIDE_VERSION}"
 snapshot_cache = true
 cdn_fallback = false
+background_start = true
+service_worker = true
 
 [client]
 dependencies = {deps_formatted}
