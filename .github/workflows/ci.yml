@@ -140,9 +140,15 @@ jobs:
           uv run pyfront runtime verify --pyodide-dir .pyfront/runtime/pyodide/314.0.8
           uv run pyfront runtime verify --three --three-dir .pyfront/runtime/three/0.187.0
 
-      - name: Install Playwright Chromium browser
+      - name: Install Playwright browsers and Linux dependencies
+        if: runner.os == 'Linux'
         shell: bash
-        run: uv run playwright install --with-deps chromium || uv run playwright install chromium
+        run: uv run playwright install --with-deps chromium firefox webkit
+
+      - name: Install Playwright browsers
+        if: runner.os != 'Linux'
+        shell: bash
+        run: uv run playwright install chromium firefox webkit
 
       - name: Prepare deterministic offline wheelhouse for packaging checks
         shell: bash
@@ -151,7 +157,7 @@ jobs:
           uv run --with pip python -m pip download --prefer-binary -r "${RUNNER_TEMP}/ci-reqs.txt" -d "${RUNNER_TEMP}/ci-wheelhouse"
           uv run --with pip python -m pip download --prefer-binary "hatchling>=1.33.0,<2.0" -d "${RUNNER_TEMP}/ci-wheelhouse"
 
-      - name: Run full offline, runtime-asset, and Chromium E2E regression suite
+      - name: Run full offline, runtime-asset, and cross-browser E2E regression suite
         shell: bash
         env:
           PYFRONT_PACKAGING_WHEELHOUSE: ${{ runner.temp }}/ci-wheelhouse
