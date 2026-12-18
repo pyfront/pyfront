@@ -317,6 +317,7 @@ def test_generated_app_cold_warm_runtime_and_cache_integrity(
                       ? new Uint8Array()
                       : new TextEncoder().encode("bad");
                     if (corruption === "wrong-type") headers.set("content-type", "text/plain");
+                    await cache.delete(new URL(url, location.href).href);
                     await cache.put(url, new Response(body, {status: 200, headers}));
                     const response = await fetch(url);
                     results.push({
